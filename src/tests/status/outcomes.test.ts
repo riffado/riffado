@@ -153,6 +153,13 @@ describe("plaud status recording (plaudFetch)", () => {
         expect(recorded()).toEqual({ ok: 0, err: 1 });
     });
 
+    it("records a 403 from the connection's custom API host as an error", async () => {
+        const custom = "https://eu-prod.plaud.ai";
+        global.fetch = vi.fn(async () => respond(403)) as typeof fetch;
+        await plaudFetch(`${custom}/file/list`, undefined, custom);
+        expect(recorded()).toEqual({ ok: 0, err: 1 });
+    });
+
     it("is a plain fetch while recording is off", async () => {
         setStatusRecordingEnabled(false);
         global.fetch = vi.fn(async () => respond(503)) as typeof fetch;
@@ -190,6 +197,28 @@ describe("outcome judges", () => {
                 url: "https://plaud-prod.s3.amazonaws.com/x",
             }),
         ).toBe("error");
+    });
+
+    it("plaud: a 403 from the connection's own custom API host counts, a presigned host still does not", () => {
+        const custom = "https://eu-prod.plaud.ai";
+        const own = { url: `${custom}/file/list`, apiBase: custom };
+        expect(judgePlaudResponse(value(403), own)).toBe("error");
+        // Without the connection's base, the same host is not recognised.
+        expect(judgePlaudResponse(value(403), { url: own.url })).toBe("ignore");
+        // A presigned content link on another host stays ignored, even with a custom base set.
+        expect(
+            judgePlaudResponse(value(403), {
+                url: "https://content.plaud.ai/x?sig=1",
+                apiBase: custom,
+            }),
+        ).toBe("ignore");
+        // A look-alike host is not the connection's host.
+        expect(
+            judgePlaudResponse(value(403), {
+                url: `${custom}.evil.com/x`,
+                apiBase: custom,
+            }),
+        ).toBe("ignore");
     });
 
     it("mynah: a refused service token is an outage, a rejected request is not", () => {

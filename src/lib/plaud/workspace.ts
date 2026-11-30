@@ -35,14 +35,18 @@ export async function listPlaudWorkspaces(
         apiBase,
         "/team-app/workspaces/list?need_personal_workspace=true",
     );
-    const res = await plaudFetch(url.toString(), {
-        method: "GET",
-        headers: {
-            Authorization: `Bearer ${userToken}`,
-            "Content-Type": "application/json",
-            "User-Agent": PLAUD_USER_AGENT,
+    const res = await plaudFetch(
+        url.toString(),
+        {
+            method: "GET",
+            headers: {
+                Authorization: `Bearer ${userToken}`,
+                "Content-Type": "application/json",
+                "User-Agent": PLAUD_USER_AGENT,
+            },
         },
-    });
+        apiBase,
+    );
 
     if (!res.ok) {
         if (res.status === 401) {
@@ -101,15 +105,19 @@ export async function mintPlaudWorkspaceToken(
         apiBase,
         `/user-app/auth/workspace/token/${encodeURIComponent(workspaceId)}`,
     );
-    const res = await plaudFetch(url.toString(), {
-        method: "POST",
-        headers: {
-            Authorization: `Bearer ${userToken}`,
-            "Content-Type": "application/json",
-            "User-Agent": PLAUD_USER_AGENT,
+    const res = await plaudFetch(
+        url.toString(),
+        {
+            method: "POST",
+            headers: {
+                Authorization: `Bearer ${userToken}`,
+                "Content-Type": "application/json",
+                "User-Agent": PLAUD_USER_AGENT,
+            },
+            body: "{}",
         },
-        body: "{}",
-    });
+        apiBase,
+    );
 
     if (!res.ok) {
         const status = res.status;

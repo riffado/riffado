@@ -302,15 +302,19 @@ export class PlaudClient {
         const url = `${this.apiBase}${endpoint}`;
 
         try {
-            const response = await plaudFetch(url, {
-                ...options,
-                headers: {
-                    ...options?.headers,
-                    Authorization: `Bearer ${bearer}`,
-                    "Content-Type": "application/json",
-                    "User-Agent": PLAUD_USER_AGENT,
+            const response = await plaudFetch(
+                url,
+                {
+                    ...options,
+                    headers: {
+                        ...options?.headers,
+                        Authorization: `Bearer ${bearer}`,
+                        "Content-Type": "application/json",
+                        "User-Agent": PLAUD_USER_AGENT,
+                    },
                 },
-            });
+                this.apiBase,
+            );
 
             if (response.status === 429) {
                 if (retryCount < MAX_RETRIES) {
