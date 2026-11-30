@@ -31,6 +31,8 @@ describe("usesMaxCompletionTokens — model-name detection", () => {
         ["gpt-5-mini", true],
         ["gpt-5-nano", true],
         ["GPT-5-mini", true],
+        ["gpt-6.2-sol", true],
+        ["GPT-6.2-ASTRA", true],
         ["o1", true],
         ["o1-mini", true],
         ["o3-mini", true],
@@ -125,5 +127,19 @@ describe("buildChatCompletionParams — picks the right token-limit param", () =
         expect(params.model).toBe("gpt-4o-mini");
         expect(params.messages).toEqual(messages);
         expect(params.temperature).toBe(0.7);
+    });
+
+    it.each([
+        ["gpt-5.4", { max_completion_tokens: 2000 }],
+        ["qwen3:4b", { max_tokens: 2000 }],
+    ])("keeps the existing request options for %s", (model, tokenLimit) => {
+        expect(
+            buildChatCompletionParams({
+                model,
+                messages,
+                temperature: 0.5,
+                maxTokens: 2000,
+            }),
+        ).toEqual({ model, messages, temperature: 0.5, ...tokenLimit });
     });
 });

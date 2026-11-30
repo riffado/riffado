@@ -1,22 +1,18 @@
 import type { ChatCompletionCreateParamsNonStreaming } from "openai/resources/chat/completions";
 
-/**
- * OpenAI deprecated `max_tokens` for newer model families and replaced it
- * with `max_completion_tokens`. Sending `max_tokens` to one of these models
- * is rejected at the API boundary with HTTP 400:
- *   `Unsupported parameter: 'max_tokens' is not supported with this model.
- *    Use 'max_completion_tokens' instead.`
- *
- * The affected families share a stable prefix in their model names:
- *   - `gpt-5*` (gpt-5, gpt-5-mini, gpt-5-nano, ...)
- *   - `o1*`, `o3*`, `o4*` reasoning models
- *
- * Non-OpenAI providers reached through the OpenAI-compatible chat API
- * (Groq, Together, OpenRouter, ...) keep accepting `max_tokens`, so the
- * switch is opt-in by model name rather than blanket.
- */
-const MAX_COMPLETION_TOKENS_PREFIXES = ["gpt-5", "o1", "o3", "o4"] as const;
+const GPT_6_2_PREFIX = "gpt-6.2-";
+const GPT_6_2_REASONING_TOKEN_BUDGET = 1024;
+const MAX_COMPLETION_TOKENS_PREFIXES = [
+    "gpt-5",
+    GPT_6_2_PREFIX,
+    "o1",
+    "o3",
+    "o4",
+] as const;
 
+/**
+ * Whether the model uses OpenAI's `max_completion_tokens` parameter.
+ */
 export function usesMaxCompletionTokens(model: string): boolean {
     const m = model.toLowerCase();
     return MAX_COMPLETION_TOKENS_PREFIXES.some((p) => m.startsWith(p));
@@ -25,8 +21,8 @@ export function usesMaxCompletionTokens(model: string): boolean {
 /**
  * Build the parameter object passed to `openai.chat.completions.create`.
  *
- * Centralised so every call site picks the right token-limit parameter for
- * the configured model without each site re-implementing the detection.
+ * GPT-6.2 rejects `temperature`. Its completion limit counts reasoning
+ * tokens as well as visible output, so leave room for both.
  */
 export function buildChatCompletionParams(args: {
     model: string;
@@ -35,6 +31,15 @@ export function buildChatCompletionParams(args: {
     maxTokens: number;
 }): ChatCompletionCreateParamsNonStreaming {
     const { model, messages, temperature, maxTokens } = args;
+
+    if (model.toLowerCase().startsWith(GPT_6_2_PREFIX)) {
+        return {
+            model,
+            messages,
+            reasoning_effort: "low",
+            max_completion_tokens: maxTokens + GPT_6_2_REASONING_TOKEN_BUDGET,
+        };
+    }
 
     const base = {
         model,
