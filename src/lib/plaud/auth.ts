@@ -109,14 +109,18 @@ export async function plaudSendCode(
     token: string;
     apiBase: string;
 }> {
-    const res = await plaudFetch(`${apiBase}/auth/otp-send-code`, {
-        method: "POST",
-        headers: {
-            "Content-Type": "application/json",
-            "User-Agent": PLAUD_USER_AGENT,
+    const res = await plaudFetch(
+        `${apiBase}/auth/otp-send-code`,
+        {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json",
+                "User-Agent": PLAUD_USER_AGENT,
+            },
+            body: JSON.stringify({ username: email }),
         },
-        body: JSON.stringify({ username: email }),
-    });
+        apiBase,
+    );
 
     const body = await safeParseJson<PlaudSendCodeResponse>(res);
 
@@ -150,14 +154,18 @@ export async function plaudVerifyOtp(
     otpToken: string,
     apiBase: string = DEFAULT_PLAUD_API_BASE,
 ): Promise<PlaudTokenSet> {
-    const res = await plaudFetch(`${apiBase}/auth/otp-login`, {
-        method: "POST",
-        headers: {
-            "Content-Type": "application/json",
-            "User-Agent": PLAUD_USER_AGENT,
+    const res = await plaudFetch(
+        `${apiBase}/auth/otp-login`,
+        {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json",
+                "User-Agent": PLAUD_USER_AGENT,
+            },
+            body: JSON.stringify({ code, token: otpToken }),
         },
-        body: JSON.stringify({ code, token: otpToken }),
-    });
+        apiBase,
+    );
 
     const body = await safeParseJson<PlaudOtpLoginResponse>(res);
 
@@ -199,13 +207,17 @@ export async function plaudRefreshUserToken(
 
     let res: Response;
     try {
-        res = await plaudFetch(`${apiBase}/auth/refresh-user-token`, {
-            method: "POST",
-            headers: {
-                Authorization: `Bearer ${refreshToken}`,
-                "User-Agent": PLAUD_USER_AGENT,
+        res = await plaudFetch(
+            `${apiBase}/auth/refresh-user-token`,
+            {
+                method: "POST",
+                headers: {
+                    Authorization: `Bearer ${refreshToken}`,
+                    "User-Agent": PLAUD_USER_AGENT,
+                },
             },
-        });
+            apiBase,
+        );
     } catch {
         throw new AppError(
             ErrorCode.PLAUD_UPSTREAM_ERROR,
@@ -327,14 +339,18 @@ export async function fetchPlaudUserMeEmail(
     apiBase: string,
 ): Promise<string | null> {
     try {
-        const res = await plaudFetch(`${apiBase}/user/me`, {
-            method: "GET",
-            headers: {
-                Authorization: `Bearer ${accessToken}`,
-                "Content-Type": "application/json",
-                "User-Agent": PLAUD_USER_AGENT,
+        const res = await plaudFetch(
+            `${apiBase}/user/me`,
+            {
+                method: "GET",
+                headers: {
+                    Authorization: `Bearer ${accessToken}`,
+                    "Content-Type": "application/json",
+                    "User-Agent": PLAUD_USER_AGENT,
+                },
             },
-        });
+            apiBase,
+        );
         if (!res.ok) return null;
         const body = (await res.json()) as {
             status?: number;
