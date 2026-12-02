@@ -120,6 +120,7 @@ import {
     plaudConnectionBannerState,
 } from "@/lib/plaud/connection-expiry";
 import {
+    markPlaudConnectionInvalidated,
     persistPlaudConnection,
     persistRefreshedPlaudTokens,
 } from "@/lib/plaud/persist-connection";
@@ -1625,6 +1626,106 @@ describe("sync invalidation against a stored row", () => {
         expect(row.bearerToken).not.toBe(readCiphertext);
         expect(row.invalidatedAt).toBeInstanceOf(Date);
         expect(result.needsReconnect).toBe(true);
+    });
+
+    function flaggedRow(accessExpiresInSec: number): ConnectionRow {
+        return {
+            ...storedConnectionRow({
+                accessToken: makeUserToken(
+                    nowSec() + accessExpiresInSec,
+                    "ut-a",
+                ),
+                refreshToken: makeRefreshToken(nowSec() + 20 * DAY, "rt-a"),
+                accessExpiresAt: new Date(
+                    (nowSec() + accessExpiresInSec) * 1000,
+                ),
+                sessionExpiresAt: new Date((nowSec() + 20 * DAY) * 1000),
+            }),
+            invalidatedAt: new Date(Date.now() - 2 * DAY * 1000),
+            lastSync: null,
+        };
+    }
+
+    const emptyRecordings: RouteHandler = () =>
+        jsonResponse({ status: 0, data_file_list: [] });
+
+    it("clears the flag when a sync succeeds with the token the row holds", async () => {
+        const row = flaggedRow(20 * HOUR);
+        installConnectionStore(row);
+        routeFetch({
+            "/workspace/token/": mintOk,
+            "/file/simple/web": emptyRecordings,
+        });
+
+        const result = await syncRecordingsForUser(USER_ID);
+
+        expect(result.errors).toEqual([]);
+        expect(row.invalidatedAt).toBeNull();
+        expect(row.lastSync).toBeInstanceOf(Date);
+    });
+
+    it("clears the flag after the syncing client stored a refresh of its own", async () => {
+        const row = flaggedRow(10 * 60);
+        installConnectionStore(row);
+        const readCiphertext = row.bearerToken;
+        routeFetch({
+            "/auth/refresh-user-token": () =>
+                jsonResponse({
+                    status: 0,
+                    access_token: makeUserToken(nowSec() + DAY, "ut-new"),
+                }),
+            "/workspace/token/": mintOk,
+            "/file/simple/web": emptyRecordings,
+        });
+
+        const result = await syncRecordingsForUser(USER_ID);
+
+        expect(result.errors).toEqual([]);
+        expect(callsTo("/auth/refresh-user-token")).toHaveLength(1);
+        expect(row.bearerToken).not.toBe(readCiphertext);
+        expect(row.invalidatedAt).toBeNull();
+    });
+
+    it("keeps a flag raised against a newer sign-in when a stale sync succeeds", async () => {
+        const row: ConnectionRow = {
+            ...flaggedRow(20 * HOUR),
+            invalidatedAt: null,
+        };
+        installConnectionStore(row);
+        const utB = makeUserToken(nowSec() + DAY, "ut-b");
+        routeFetch({
+            "/team-app/workspaces/list": workspacesOk,
+            "/workspace/token/": mintOk,
+            "/device/list": devicesOk,
+            "/file/simple/web": async (url, init) => {
+                await persistPlaudConnection({
+                    userId: USER_ID,
+                    tokens: buildPlaudTokenSet({
+                        accessToken: utB,
+                        refreshToken: makeRefreshToken(
+                            nowSec() + 30 * DAY,
+                            "rt-b",
+                        ),
+                    }),
+                    apiBase: API_BASE,
+                    plaudEmail: null,
+                    method: "connector",
+                });
+                await markPlaudConnectionInvalidated({
+                    userId: USER_ID,
+                    connectionId: CONNECTION_ID,
+                    bearerToken: String(row.bearerToken),
+                });
+                return emptyRecordings(url, init);
+            },
+        });
+
+        const result = await syncRecordingsForUser(USER_ID);
+
+        expect(result.errors).toEqual([]);
+        expect(decrypt(String(row.bearerToken))).toBe(utB);
+        expect(row.invalidatedAt).toBeInstanceOf(Date);
+        expect(row.lastSync).toBeInstanceOf(Date);
     });
 });
 

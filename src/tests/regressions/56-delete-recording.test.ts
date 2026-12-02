@@ -16,9 +16,24 @@
  *      recording row — in that order — inside a single DB transaction.
  *   5. DELETE refuses to tombstone when the storage provider fails for any
  *      reason other than "already gone", so retries don't leak orphan blobs.
+ *   6. "Already gone" is judged on the error's `cause` chain, not its
+ *      message (#353): a missing file in local storage or S3 NoSuchKey still
+ *      tombstones, but a missing local base directory (an unmounted volume,
+ *      ENOENT on the base path) is a storage failure, not a deleted file.
  */
 
-import { beforeEach, describe, expect, it, type Mock, vi } from "vitest";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import {
+    afterEach,
+    beforeEach,
+    describe,
+    expect,
+    it,
+    type Mock,
+    vi,
+} from "vitest";
 
 vi.mock("@/lib/env", () => ({
     env: {
@@ -285,6 +300,7 @@ import {
 } from "@/db/schema";
 import { auth } from "@/lib/auth";
 import { createUserStorageProvider as createStorage } from "@/lib/storage/factory";
+import { LocalStorage } from "@/lib/storage/local-storage";
 import { emitEvent } from "@/lib/webhooks/emit";
 
 describe("DELETE /api/recordings/[id]", () => {
@@ -540,16 +556,51 @@ describe("DELETE /api/recordings/[id]", () => {
         expect(emitEvent).not.toHaveBeenCalled();
     });
 
-    it("still tombstones when storage reports the object is already gone", async () => {
-        const deleteFile = vi
-            .fn()
-            .mockRejectedValue(
-                new Error("Failed to delete file from local storage: ENOENT"),
+    it("still tombstones when local storage reports the file is already gone", async () => {
+        const baseDir = await mkdtemp(join(tmpdir(), "riffado-56-"));
+        try {
+            (createStorage as Mock).mockResolvedValue(
+                new LocalStorage(baseDir),
             );
+            stubRecordingLookup([
+                { id: recordingId, userId, storagePath, deletedAt: null },
+            ]);
+
+            const res = await deleteRecording(makeRequest(), { params });
+            expect(res.status).toBe(200);
+            expect(db.transaction).toHaveBeenCalledTimes(1);
+            expect(txCalls.map((c) => `${c.op}:${c.table}`)).toEqual([
+                "delete:transcriptions",
+                "delete:ai_enhancements",
+                "update:webhook_deliveries",
+                "update:recordings",
+            ]);
+            expect(emitEvent).toHaveBeenCalledWith(
+                "recording.deleted",
+                userId,
+                recordingId,
+            );
+        } finally {
+            await rm(baseDir, { recursive: true, force: true });
+        }
+    });
+
+    it("still tombstones when S3 reports NoSuchKey through the adapter's wrapped error", async () => {
+        const noSuchKey = Object.assign(new Error("The key does not exist"), {
+            name: "NoSuchKey",
+            $metadata: { httpStatusCode: 404 },
+        });
         (createStorage as Mock).mockResolvedValue({
             uploadFile: vi.fn(),
             downloadFile: vi.fn(),
-            deleteFile,
+            deleteFile: vi.fn().mockRejectedValue(
+                new Error(
+                    "Failed to delete file from S3: The key does not exist",
+                    {
+                        cause: noSuchKey,
+                    },
+                ),
+            ),
         });
         stubRecordingLookup([
             { id: recordingId, userId, storagePath, deletedAt: null },
@@ -558,17 +609,42 @@ describe("DELETE /api/recordings/[id]", () => {
         const res = await deleteRecording(makeRequest(), { params });
         expect(res.status).toBe(200);
         expect(db.transaction).toHaveBeenCalledTimes(1);
-        expect(txCalls.map((c) => `${c.op}:${c.table}`)).toEqual([
-            "delete:transcriptions",
-            "delete:ai_enhancements",
-            "update:webhook_deliveries",
-            "update:recordings",
-        ]);
         expect(emitEvent).toHaveBeenCalledWith(
             "recording.deleted",
             userId,
             recordingId,
         );
+    });
+
+    describe("with the local storage directory unmounted", () => {
+        let parentDir: string;
+
+        beforeEach(async () => {
+            parentDir = await mkdtemp(join(tmpdir(), "riffado-56-"));
+        });
+
+        afterEach(async () => {
+            await rm(parentDir, { recursive: true, force: true });
+        });
+
+        it("refuses to tombstone because the file may still exist on the volume", async () => {
+            const errorLog = vi
+                .spyOn(console, "error")
+                .mockImplementation(() => {});
+            (createStorage as Mock).mockResolvedValue(
+                new LocalStorage(join(parentDir, "unmounted")),
+            );
+            stubRecordingLookup([
+                { id: recordingId, userId, storagePath, deletedAt: null },
+            ]);
+
+            const res = await deleteRecording(makeRequest(), { params });
+            expect(res.status).toBe(500);
+            expect(db.transaction).not.toHaveBeenCalled();
+            expect(emitEvent).not.toHaveBeenCalled();
+            expect(errorLog).toHaveBeenCalled();
+            errorLog.mockRestore();
+        });
     });
 
     it("bails out cleanly when a concurrent DELETE has already tombstoned the row", async () => {

@@ -1,4 +1,4 @@
-import { and, eq, isNull, sql } from "drizzle-orm";
+import { and, eq, isNotNull, isNull, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { acquirePlaudConnectLock } from "@/db/queries/plaud-locks";
 import { plaudConnections, plaudDevices } from "@/db/schema";
@@ -217,10 +217,11 @@ export async function persistRefreshedPlaudTokens({
     return updated.length > 0 ? stored : null;
 }
 
-export interface MarkPlaudConnectionInvalidatedInput {
+/** A connection row plus the user token ciphertext a sync's client holds. */
+export interface PlaudConnectionTokenTarget {
     userId: string;
     connectionId: string;
-    /** Encrypted user token the failing client was built from or last stored. */
+    /** Encrypted user token the client was built from or last stored. */
     bearerToken: string;
 }
 
@@ -234,7 +235,7 @@ export async function markPlaudConnectionInvalidated({
     userId,
     connectionId,
     bearerToken,
-}: MarkPlaudConnectionInvalidatedInput): Promise<boolean> {
+}: PlaudConnectionTokenTarget): Promise<boolean> {
     const updated = await db
         .update(plaudConnections)
         .set({ invalidatedAt: new Date() })
@@ -248,6 +249,30 @@ export async function markPlaudConnectionInvalidated({
         .returning({ id: plaudConnections.id });
 
     return updated.length > 0;
+}
+
+/**
+ * Clear the reconnect flag after a successful sync, scoped by user and
+ * connection id. Compare-and-swap on `bearerToken`, so a success from a
+ * stale read never clears a flag raised against a token that a reconnect
+ * or another refresh has since stored.
+ */
+export async function clearPlaudConnectionInvalidated({
+    userId,
+    connectionId,
+    bearerToken,
+}: PlaudConnectionTokenTarget): Promise<void> {
+    await db
+        .update(plaudConnections)
+        .set({ invalidatedAt: null })
+        .where(
+            and(
+                eq(plaudConnections.id, connectionId),
+                eq(plaudConnections.userId, userId),
+                eq(plaudConnections.bearerToken, bearerToken),
+                isNotNull(plaudConnections.invalidatedAt),
+            ),
+        );
 }
 
 export interface BackfillPlaudTokenExpiriesInput {
