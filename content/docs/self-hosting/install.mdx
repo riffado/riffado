@@ -30,6 +30,10 @@ Once the containers are healthy, open `http://localhost:3000` and create an
 account. You'll be walked through connecting your Plaud account and picking
 a transcription provider.
 
+Sign-up closes once that first account exists, so nobody else who finds the
+URL can create one. To add more people, set `DISABLE_REGISTRATION=false` in
+`.env` and restart (see [Environment variables](./environment-variables)).
+
 ## Next
 
 - See **[Encryption at rest](/docs/reference/encryption-at-rest)** for how

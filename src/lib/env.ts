@@ -23,11 +23,18 @@ const baseEnvSchema = z.object({
         .optional()
         .transform((val) => val === "true"),
 
-    /** Disable email/password sign-up. */
+    /**
+     * Email/password sign-up switch. `true` closes sign-up, any other set
+     * value keeps it open, unset (or empty) leaves it to the instance
+     * default: on self-host a fresh install closes sign-up once the first
+     * account exists (see `src/lib/sign-up-policy.ts`).
+     */
     DISABLE_REGISTRATION: z
         .string()
         .optional()
-        .transform((val) => val === "true"),
+        .transform((val) =>
+            val === undefined || val === "" ? undefined : val === "true",
+        ),
 
     /** Disable the self-host update-available check. */
     DISABLE_UPDATE_CHECK: z
