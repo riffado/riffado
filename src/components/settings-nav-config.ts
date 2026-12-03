@@ -135,6 +135,7 @@ export const SECTION_LOCATION: Record<
     providers: { page: "ai", anchor: "settings-providers" },
     summary: { page: "ai", anchor: "settings-summary" },
     storage: { page: "storage" },
+    "sign-up": { page: "storage", anchor: "settings-sign-up" },
     "api-keys": { page: "api", anchor: "settings-api-keys" },
     webhooks: { page: "api", anchor: "settings-webhooks" },
     export: { page: "export" },

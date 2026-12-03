@@ -20,6 +20,10 @@ type StatusRecorderModule = {
     startStatusRecorder: () => void;
 };
 
+type SignUpPolicyModule = {
+    recordInstanceSignUpDefault: () => Promise<void>;
+};
+
 type EnvModule = {
     env: {
         IS_HOSTED: boolean;
@@ -71,6 +75,18 @@ export async function register() {
             "[db] DATABASE_URL uses the known default password \"postgres\". Set a unique POSTGRES_PASSWORD in .env and rotate the role in place (ALTER USER postgres WITH PASSWORD '...'; then recreate the app). Recreating the db volume is not required.",
         );
     }
+
+    // Decide fresh vs existing install from the accounts present at first
+    // boot, before anyone can reach /register. Failure is not fatal: the
+    // first sign-up status read records it instead.
+    const { recordInstanceSignUpDefault } =
+        require("./lib/sign-up-policy") as SignUpPolicyModule;
+    recordInstanceSignUpDefault().catch((error: unknown) => {
+        console.error(
+            "[sign-up] Could not record the instance sign-up default at boot:",
+            error,
+        );
+    });
 
     const { startWebhookWorker } =
         require("./lib/webhooks/worker") as WebhookWorkerModule;

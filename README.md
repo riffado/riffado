@@ -59,7 +59,7 @@ echo "ENCRYPTION_KEY=$(openssl rand -hex 32)"
 docker compose up -d
 ```
 
-Open <http://localhost:3000/register> and create your account. The onboarding wizard handles Plaud connection, AI providers, storage, and sync preferences.
+Open <http://localhost:3000/register> and create your account. The onboarding wizard handles Plaud connection, AI providers, storage, and sync preferences. Sign-up closes once this first account exists; set `DISABLE_REGISTRATION=false` in `.env` to let more people sign up.
 
 **Upgrade:** `docker compose pull && docker compose up -d`. Migrations run on container start.
 

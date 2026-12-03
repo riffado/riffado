@@ -16,6 +16,7 @@ import { libraryLocation } from "@/lib/library-location";
 import { cn } from "@/lib/utils";
 import type { RecorderDevice } from "@/types/device";
 import type { SettingsPage } from "@/types/settings";
+import type { SignUpStatus } from "@/types/sign-up";
 
 interface SettingsPageContentProps {
     /** The user's providers, read on the server so the first paint is complete. */
@@ -31,6 +32,8 @@ interface SettingsPageContentProps {
     account?: AccountInfo;
     /** True when the instance can mail an email-change confirmation. Server-computed. */
     canChangeEmail?: boolean;
+    /** Self-host sign-up status for Server & storage; null on hosted. Server-computed. */
+    signUp?: SignUpStatus | null;
 }
 
 /**
@@ -46,6 +49,7 @@ export function SettingsPageContent({
     hasPlaudConnection,
     account,
     canChangeEmail = false,
+    signUp = null,
 }: SettingsPageContentProps) {
     const router = useRouter();
     const nav = useMemo(() => buildSettingsNav({ isHosted }), [isHosted]);
@@ -233,6 +237,7 @@ export function SettingsPageContent({
                                 hasPlaudConnection={hasPlaudConnection}
                                 account={account}
                                 canChangeEmail={canChangeEmail}
+                                signUp={signUp}
                                 onNavigate={selectPage}
                                 onPlaudReconnected={handlePlaudReconnected}
                                 onPlaudDisconnected={handlePlaudDisconnected}

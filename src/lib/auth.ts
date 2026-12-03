@@ -1,5 +1,6 @@
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
+import { APIError, createAuthMiddleware } from "better-auth/api";
 import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import * as schema from "@/db/schema";
@@ -10,9 +11,17 @@ import {
     sendPasswordResetEmail,
     sendVerifyEmail,
 } from "./notifications/email";
+import { claimSignUp, getSignUpStatus } from "./sign-up-policy";
 import { isSmtpConfigured } from "./smtp";
 
 const EMAIL_VERIFICATION_TTL_SECONDS = 24 * 60 * 60;
+
+function signUpDisabledError(): APIError {
+    return APIError.from("BAD_REQUEST", {
+        message: "Email and password sign up is not enabled",
+        code: "EMAIL_PASSWORD_SIGN_UP_DISABLED",
+    });
+}
 
 /**
  * Email verification is enforced only on the hosted instance (and only
@@ -46,7 +55,7 @@ export const auth = betterAuth({
     emailAndPassword: {
         enabled: true,
         requireEmailVerification: verificationActive,
-        disableSignUp: env.DISABLE_REGISTRATION,
+        disableSignUp: env.DISABLE_REGISTRATION === true,
         sendResetPassword: async ({ user, url }) => {
             await sendPasswordResetEmail(user.email, url);
         },
@@ -80,7 +89,24 @@ export const auth = betterAuth({
             },
         },
     },
+    hooks: {
+        /**
+         * Refuses sign-up while it is closed, before Better Auth looks the
+         * email up, so a closed instance does not reveal which emails have
+         * accounts. `databaseHooks.user.create.before` is the boundary that
+         * also holds under concurrent sign-ups.
+         */
+        before: createAuthMiddleware(async (ctx) => {
+            if (ctx.path !== "/sign-up/email") return;
+            const status = await getSignUpStatus();
+            if (!status.open) throw signUpDisabledError();
+        }),
+    },
     /**
+     * `create.before` refuses a new user while sign-up is closed and, on a
+     * fresh self-host install, takes the single first-account claim (see
+     * `src/lib/sign-up-policy.ts`).
+     *
      * On hosted instances with billing enabled, every new user starts on
      * a 14-day Pro trial (`plan='hosted_pro'`, `planTransitionUntil = now
      * + BILLING_TRIAL_DAYS`). After the trial elapses without payment,
@@ -93,6 +119,9 @@ export const auth = betterAuth({
     databaseHooks: {
         user: {
             create: {
+                before: async () => {
+                    if (!(await claimSignUp())) throw signUpDisabledError();
+                },
                 after: async (user) => {
                     if (!env.IS_HOSTED || !env.BILLING_ENABLED) return;
                     const trialMs =

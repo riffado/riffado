@@ -3,6 +3,7 @@
 import type * as React from "react";
 import type { RecorderDevice } from "@/types/device";
 import type { SettingsPage } from "@/types/settings";
+import type { SignUpStatus } from "@/types/sign-up";
 import { ApiKeysSection } from "./settings/api-keys-section";
 import { WebhooksSection } from "./settings/webhooks-section";
 import { SECTION_LOCATION } from "./settings-nav-config";
@@ -23,6 +24,7 @@ import {
     ProvidersSection,
 } from "./settings-sections/providers-section";
 import { RecordersList } from "./settings-sections/recorders-list";
+import { SignUpSection } from "./settings-sections/sign-up-section";
 import { StorageSection } from "./settings-sections/storage-section";
 import { SummarySection } from "./settings-sections/summary-section";
 import { SyncSection } from "./settings-sections/sync-section";
@@ -56,6 +58,11 @@ interface SettingsContentProps {
      * needs. Server-computed; false shows the email read-only.
      */
     canChangeEmail?: boolean;
+    /**
+     * Whether this self-host server accepts new accounts, shown on Server &
+     * storage. Null on hosted, where the section is hidden.
+     */
+    signUp?: SignUpStatus | null;
     /** Opens another settings page (Account links to Plan & usage). */
     onNavigate?: (page: SettingsPage) => void;
 }
@@ -93,6 +100,7 @@ export function SettingsContent({
     onPlaudDisconnected,
     account = { name: "", email: "" },
     canChangeEmail = false,
+    signUp = null,
     onNavigate,
 }: SettingsContentProps) {
     switch (page) {
@@ -159,7 +167,14 @@ export function SettingsContent({
                 </>
             );
         case "storage":
-            return <StorageSection isHosted={isHosted} />;
+            return (
+                <>
+                    <StorageSection isHosted={isHosted} />
+                    {signUp && !isHosted ? (
+                        <SignUpSection status={signUp} />
+                    ) : null}
+                </>
+            );
         case "api":
             return (
                 <>
