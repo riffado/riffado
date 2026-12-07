@@ -358,6 +358,21 @@ describe("parseTranscript", () => {
         ]);
     });
 
+    it("parses inline timestamped speaker lines into blocks", () => {
+        expect(
+            parseTranscript(
+                "[00:00] Speaker 1: Hello there\n[01:02:03] Speaker 2: Good morning",
+            ),
+        ).toEqual([
+            { time: "00:00", speaker: "Speaker 1", text: "Hello there" },
+            {
+                time: "01:02:03",
+                speaker: "Speaker 2",
+                text: "Good morning",
+            },
+        ]);
+    });
+
     it("reads plain text as one block per line", () => {
         expect(parseTranscript("First line\n\nSecond line")).toEqual([
             { time: null, speaker: null, text: "First line" },
