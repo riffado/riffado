@@ -55,3 +55,17 @@ export function buildTranscriptionParams(args: {
         ...(language ? { language } : {}),
     };
 }
+
+/** Format an audio offset in seconds as `mm:ss` or `hh:mm:ss`. */
+export function formatTimestamp(seconds: number): string {
+    const wholeSeconds = Math.max(0, Math.floor(seconds));
+    const hours = Math.floor(wholeSeconds / 3600);
+    const minutes = Math.floor((wholeSeconds % 3600) / 60);
+    const remainingSeconds = wholeSeconds % 60;
+    const minuteText = String(minutes).padStart(2, "0");
+    const secondText = String(remainingSeconds).padStart(2, "0");
+
+    return hours > 0
+        ? `${String(hours).padStart(2, "0")}:${minuteText}:${secondText}`
+        : `${minuteText}:${secondText}`;
+}
