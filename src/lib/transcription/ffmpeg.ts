@@ -3,6 +3,14 @@ import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+/** Thrown when the `ffmpeg` binary cannot be spawned because it is not installed. */
+export class FfmpegNotFoundError extends Error {
+    constructor() {
+        super("ffmpeg is not installed or not on PATH");
+        this.name = "FfmpegNotFoundError";
+    }
+}
+
 export function runFfmpeg(
     input: Buffer,
     args: readonly string[],
@@ -25,7 +33,11 @@ export function runFfmpeg(
         ff.stdout.on("data", (c: Buffer) => stdoutChunks.push(c));
         ff.stderr.on("data", (c: Buffer) => stderrChunks.push(c));
 
-        ff.on("error", (err) => {
+        ff.on("error", (err: NodeJS.ErrnoException) => {
+            if (err.code === "ENOENT") {
+                settleReject(new FfmpegNotFoundError());
+                return;
+            }
             settleReject(
                 new Error(
                     `ffmpeg spawn failed (binary missing from runtime image?): ${err.message}`,
@@ -88,6 +100,38 @@ export function ffmpegToOpus(
 /** Mono 16 kHz MP3 for chat-style providers that reject Ogg/Opus. */
 export function transcodeToMp3(input: Buffer): Promise<Buffer> {
     return runFfmpeg(input, mp3Args());
+}
+
+/**
+ * Mono 16 kHz 16-bit PCM WAV for transcription endpoints that only decode
+ * WAV. Encoded to a temp file so the RIFF and data chunk sizes are real
+ * values rather than the placeholders ffmpeg writes to a pipe.
+ */
+export async function transcodeToWav(input: Buffer): Promise<Buffer> {
+    const workDir = await mkdtemp(join(tmpdir(), "riffado-wav-"));
+    try {
+        const outputPath = join(workDir, "audio.wav");
+        await runFfmpeg(input, [
+            ...ffmpegInputArgs(),
+            "-map",
+            "0:a:0",
+            "-vn",
+            "-map_metadata",
+            "-1",
+            "-ac",
+            "1",
+            "-ar",
+            "16000",
+            "-c:a",
+            "pcm_s16le",
+            "-f",
+            "wav",
+            outputPath,
+        ]);
+        return await readFile(outputPath);
+    } finally {
+        await rm(workDir, { recursive: true, force: true });
+    }
 }
 
 /** Encode and yield mono 16 kHz MP3 segments from one ffmpeg pass. */

@@ -9,7 +9,11 @@ import {
     userSettings,
 } from "@/db/schema";
 import { generateTitleFromTranscription } from "@/lib/ai/generate-title";
-import { findPreset, getTranscriptionStyle } from "@/lib/ai/provider-presets";
+import {
+    findPreset,
+    getAcceptedAudioFormats,
+    getTranscriptionStyle,
+} from "@/lib/ai/provider-presets";
 import { decrypt } from "@/lib/encryption";
 import { decryptText, encryptText } from "@/lib/encryption/fields";
 import { isHostedLockedOut } from "@/lib/entitlements";
@@ -52,6 +56,7 @@ import { geminiTranscribe } from "@/lib/transcription/gemini-transcribe";
 import { createTranscriptionClient } from "@/lib/transcription/openai-client";
 import { transcribeOpenAIDiarized } from "@/lib/transcription/openai-diarized-transcribe";
 import { upsertTranscription } from "@/lib/transcription/persist";
+import { ensureUploadFormat } from "@/lib/transcription/upload-format";
 import { emitEvent } from "@/lib/webhooks/emit";
 
 /**
@@ -564,13 +569,31 @@ async function transcribeRecordingInner(
                             transcriptionText = parsed.text;
                             detectedLanguage = parsed.detectedLanguage;
                         } else {
-                            const compressed = await maybeCompressForWhisper(
-                                audioBuffer,
-                                contentType,
+                            const acceptedFormats = getAcceptedAudioFormats(
+                                credentials.provider,
                             );
-                            const fileToSend = compressed.compressed
+                            let replacementBuffer: Buffer | null = null;
+                            if (acceptedFormats) {
+                                const converted = await ensureUploadFormat(
+                                    audioBuffer,
+                                    acceptedFormats,
+                                );
+                                if (converted.transcoded) {
+                                    replacementBuffer = converted.buffer;
+                                }
+                            } else {
+                                const compressed =
+                                    await maybeCompressForWhisper(
+                                        audioBuffer,
+                                        contentType,
+                                    );
+                                if (compressed.compressed) {
+                                    replacementBuffer = compressed.buffer;
+                                }
+                            }
+                            const fileToSend = replacementBuffer
                                 ? buildAudioFile(
-                                      compressed.buffer,
+                                      replacementBuffer,
                                       recording.storagePath,
                                       decryptedFilename,
                                   ).file

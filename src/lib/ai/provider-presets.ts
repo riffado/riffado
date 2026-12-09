@@ -1,11 +1,21 @@
 export type TranscriptionStyle = "whisper" | "chat" | "gemini" | "elevenlabs";
 
+/** Audio containers Riffado can transcode to before a transcription upload. */
+export type UploadAudioFormat = "wav" | "mp3";
+
 export interface ProviderPreset {
     name: string;
     baseUrl: string;
     placeholder: string;
     defaultModel: string;
     transcriptionStyle: TranscriptionStyle;
+    /**
+     * Audio containers the provider's Whisper-style transcription endpoint
+     * decodes. When set, audio in any other container is transcoded to the
+     * first entry before upload, and the Opus size compression is skipped.
+     * Omitted: the stored audio is sent as is.
+     */
+    acceptedAudioFormats?: readonly [UploadAudioFormat, ...UploadAudioFormat[]];
     fetchAudioModels?: boolean;
     knownTranscriptionModels?: readonly string[];
     /**
@@ -74,6 +84,7 @@ export const PROVIDER_PRESETS: readonly ProviderPreset[] = [
         placeholder: "ollama",
         defaultModel: "",
         transcriptionStyle: "whisper",
+        acceptedAudioFormats: ["wav"],
     },
     {
         name: "Google Gemini",
@@ -133,6 +144,17 @@ export function getTranscriptionStyle(
     providerName: string,
 ): TranscriptionStyle {
     return findPreset(providerName)?.transcriptionStyle ?? "whisper";
+}
+
+/**
+ * Audio containers a provider's transcription endpoint accepts, or
+ * `undefined` when it accepts the stored audio as is. Unknown/custom
+ * provider names return `undefined`.
+ */
+export function getAcceptedAudioFormats(
+    providerName: string,
+): ProviderPreset["acceptedAudioFormats"] {
+    return findPreset(providerName)?.acceptedAudioFormats;
 }
 
 /**
