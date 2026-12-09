@@ -9,6 +9,7 @@
  */
 
 import { z } from "zod";
+import { describeFetchError } from "@/lib/transcription/describe-error";
 import { fetchTranscription } from "@/lib/transcription/fetch";
 
 const DEFAULT_BASE_URL = "https://api.elevenlabs.io/v1";
@@ -102,8 +103,9 @@ export class ElevenLabsTranscribeError extends Error {
     constructor(
         public status: number,
         message: string,
+        options?: ErrorOptions,
     ) {
-        super(message);
+        super(message, options);
         this.name = "ElevenLabsTranscribeError";
     }
 }
@@ -444,6 +446,10 @@ async function postSpeechToText(args: {
             }
 
             const isAbort = (err as Error).name === "AbortError";
+            const failure = isAbort
+                ? "timed out"
+                : "failed to reach ElevenLabs";
+            const reason = describeFetchError(err, [apiKey]);
             if (attempt < MAX_RETRIES) {
                 const delay = Math.min(
                     INITIAL_RETRY_DELAY_MS * 2 ** attempt,
@@ -451,21 +457,26 @@ async function postSpeechToText(args: {
                 );
                 attempt += 1;
                 console.warn(
-                    `[elevenlabs] transcription request ${isAbort ? "timed out" : "failed to reach ElevenLabs"}, retrying in ${delay}ms (attempt ${attempt}/${MAX_RETRIES})`,
+                    `[elevenlabs] transcription request ${failure}, retrying in ${delay}ms (attempt ${attempt}/${MAX_RETRIES}): ${reason}`,
                 );
                 await sleep(delay);
                 continue;
             }
 
+            console.error(
+                `[elevenlabs] transcription request ${failure} after ${MAX_RETRIES} retries: ${reason}`,
+            );
             if (isAbort) {
                 throw new ElevenLabsTranscribeError(
                     504,
                     "Timed out waiting for ElevenLabs to transcribe the audio.",
+                    { cause: err },
                 );
             }
             throw new ElevenLabsTranscribeError(
                 502,
                 "Failed to reach ElevenLabs.",
+                { cause: err },
             );
         } finally {
             clearTimeout(timer);

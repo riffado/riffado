@@ -1,4 +1,5 @@
 import { type Dispatcher, getGlobalDispatcher } from "undici";
+import { describeFetchError } from "@/lib/transcription/describe-error";
 
 const MAX_RETRIES = 2;
 const INITIAL_RETRY_DELAY_MS = 1000;
@@ -154,7 +155,7 @@ export async function fetchTranscription(
             }
             const delay = backoffMs(attempt);
             console.warn(
-                `[transcription] connection failed before a response (${code}), retrying in ${delay}ms (attempt ${attempt + 1}/${maxRetries})`,
+                `[transcription] connection failed before a response (${code}), retrying in ${delay}ms (attempt ${attempt + 1}/${maxRetries}): ${describeFetchError(error)}`,
             );
             await sleep(delay, signal);
             continue;
