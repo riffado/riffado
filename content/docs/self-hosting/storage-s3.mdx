@@ -15,19 +15,19 @@ and so on.
 
 ## Configuring S3
 
-You can configure storage in two ways:
+Storage is configured for the whole instance through environment
+variables: set `DEFAULT_STORAGE_TYPE=s3` plus the `S3_*` vars listed
+below, then restart the app container. Every user's audio goes to that
+backend. There is no per-user storage setting in the UI, and S3
+credentials never pass through it. See
+[Environment variables](./environment-variables) for the full list.
 
-1. **Per-user, via the Settings UI** — `Settings → Storage`. Each user
-   on a self-host instance can point at a different bucket. Credentials
-   are encrypted at rest.
-2. **Instance-wide, via environment variables** — set the
-   `DEFAULT_STORAGE_TYPE=s3` plus the `S3_*` vars listed below. Useful
-   when you want every new account to default to a shared bucket.
-
-The env-var config is the **default** that new users get. The UI config
-overrides it per user. See
-[Environment variables](./environment-variables) for the full
-list.
+**Settings → Server & storage** shows which backend is active: on a
+self-host instance the storage usage card reads "Local disk, set in the
+server's environment variables" or "S3, set in the server's
+environment variables". The same page has the per-user **Clean-up**
+settings (**Delete old recordings**, and **Keep recordings for** once
+that is on).
 
 ## Provider settings
 
@@ -89,12 +89,14 @@ S3_ACCESS_KEY_ID=YOUR_KEY
 S3_SECRET_ACCESS_KEY=YOUR_SECRET
 ```
 
-## Test the connection
+## Check the connection
 
-The Settings UI exposes a **Test connection** button that calls
-`testConnection()` on the storage provider — a cheap round-trip that
-will surface bucket-permission and credentials issues before you flip
-the active backend.
+Settings has no connection test. If `DEFAULT_STORAGE_TYPE=s3` is set
+but `S3_BUCKET`, `S3_REGION`, `S3_ACCESS_KEY_ID` or
+`S3_SECRET_ACCESS_KEY` is missing, storage calls fail with an error
+that names those variables. Wrong credentials or missing bucket
+permissions show up on the first sync or upload, so check the server
+logs after either.
 
 ## Encryption at the storage layer
 
@@ -112,11 +114,12 @@ explicit scope of the database-layer encryption.
 Riffado does not ship a built-in "move all audio from local to S3"
 tool. The supported flow today:
 
-1. Stop sync (so no new files are written).
+1. Stop the app container (`docker compose stop app`) so no new files
+   are written.
 2. Mirror the local audio directory to your bucket using `aws s3 sync`,
    `rclone`, or the equivalent.
-3. Switch the storage config in Settings.
-4. Re-enable sync.
+3. Set `DEFAULT_STORAGE_TYPE=s3` and the `S3_*` variables in `.env`.
+4. Start the stack again (`docker compose up -d`).
 
 Recording rows store the storage key directly; the layout is the same
 across backends (`{userId}/{filename}.mp3`, with `(2)`, `(3)`,&nbsp;…

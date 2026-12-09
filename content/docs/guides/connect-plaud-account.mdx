@@ -1,21 +1,74 @@
 ---
 title: Connect your Plaud account
-description: Sign in to Plaud from Riffado, including the Google/Apple workaround.
+description: Connect Plaud with Sign in with Plaud, an email code, or a pasted token.
 ---
 
-Riffado signs into Plaud directly — the same way the official Plaud app
+Riffado signs into Plaud directly, the same way the official Plaud app
 does. No screen-scraping, no headless browser, no reverse-engineered
-mobile-app traffic. The flow you'll use depends on how you originally
-created your Plaud account.
+mobile-app traffic.
 
-## Email-and-code (default path)
+## Where to connect
 
-If you signed up to Plaud with an email address and password, you can sign
-in from Riffado directly:
+Three places open the same **Connect your Plaud account** dialog:
 
-1. Enter the email address you use on [plaud.ai](https://plaud.ai).
+- **First run.** A new account lands on "Your first recording". The
+  **Connect your Plaud account** card has **Sign in with Plaud** and
+  **Other ways to connect**.
+- **Settings → Recorders → Sources → Plaud account.** Same two buttons
+  while Plaud isn't connected; **Reconnect**, **Disconnect** and
+  **Switch account** once it is.
+- **The reconnect banner** in the library, when a connection has ended
+  or is about to.
+
+The dialog leads with **Sign in with Plaud** through the Riffado
+Connector. Under **Other ways to connect** it offers **Email code** and
+**Paste a token**. **Other ways to connect** on the first-run card and
+in Settings opens the Email code view directly; its back button returns
+to the main view.
+
+## Sign in with Plaud (Riffado Connector)
+
+This is the recommended method, and the only one that can keep Google
+and Apple accounts connected for up to 30 days.
+
+Install the [Riffado Connector](https://github.com/riffado/connector/releases/latest)
+browser extension for Chrome (AGPL-3.0). Grab the latest release from
+GitHub and load it as an unpacked extension.
+
+Without the extension, the dialog shows three steps (**Add Riffado
+Connector to your browser**, **Sign in to Plaud as you usually do**,
+**Come back here, connected**) and an **Add Riffado Connector** button
+that opens the install page. After installing it, click **Reload this
+page** so Riffado can find the extension.
+
+With the extension installed:
+
+1. Click **Continue with Plaud**. It opens plaud.ai in a new tab.
+2. Sign in to `web.plaud.ai` the way you normally do: Google, Apple or
+   email. Riffado never sees your password.
+3. The extension forwards the resulting sign-in to your Riffado
+   instance and the dialog updates by itself. No copy-pasting, no
+   devtools.
+
+Riffado Connector 0.2.4 or newer forwards the access token and the
+refresh token, which keeps you connected for up to 30 days. Older
+versions forward only the access token, so the connection lasts about a
+day. Google and Apple accounts can't use the email code, so for them the
+connector is the way to stay connected for 30 days.
+
+The connector doesn't cover China (plaud.cn) accounts. For those, use
+[Paste a token](#paste-a-token).
+
+## Email code
+
+If you signed up to Plaud with an email address and password, you can
+sign in without the extension. In the dialog, open **Other ways to
+connect → Email code**:
+
+1. Enter the address you use on [plaud.ai](https://plaud.ai) under
+   **Plaud email** and click **Send code**.
 2. Plaud emails you a 6-digit verification code.
-3. Paste it into Riffado.
+3. Enter it under **Verification code** and click **Connect account**.
 
 The code is forwarded to Plaud's servers and **never stored locally**.
 After login, the returned access and refresh tokens are encrypted with
@@ -26,79 +79,82 @@ covers.
 Plaud's account region (Global, EU, Asia Pacific) is detected
 automatically: if the global endpoint responds with `status: -302` and a
 regional API host in `data.domains.api`, Riffado follows the redirect
-and stores the per-account region alongside the token.
+and stores the per-account region alongside the token. The code step
+shows the server the account was found on.
 
-## Signed up with Google or Apple?
+### Signed up with Google or Apple?
 
 If you originally tapped **Continue with Google** or **Continue with
-Apple** on Plaud, the email-and-code flow will *appear* to succeed but
-sync will return zero recordings. That's because the email/password
-identity and the Google/Apple identity are two different accounts on
-Plaud's side, even when they share an email address
-([#65](https://github.com/riffado/riffado/issues/65)).
+Apple** on Plaud, the email code flow will *appear* to succeed but sync
+will return zero recordings. That's because the email/password identity
+and the Google/Apple identity are two different accounts on Plaud's
+side, even when they share an email address
+([#65](https://github.com/riffado/riffado/issues/65)). The Email code
+view links back to Sign in with Plaud for this reason.
 
 Real "Sign in with Google / Apple" inside Riffado is structurally
 blocked by Google's authorized-origins policy on Plaud's OAuth client.
-There are two workarounds.
+Use [Sign in with Plaud](#sign-in-with-plaud-riffado-connector) instead,
+or paste a token as a last resort.
 
-### Easy path: the connector extension
-
-Install the [Riffado Connector](https://github.com/riffado/connector/releases/latest)
-browser extension (AGPL-3.0) — grab the latest release from GitHub and
-load it as an unpacked extension. With the extension installed, the
-connect screen surfaces a **Sign in with Plaud** button. You sign in to
-`web.plaud.ai` the way you normally do and the extension forwards the
-resulting sign-in to your Riffado instance. No copy-pasting, no devtools.
-
-Riffado Connector 0.2.4 or newer forwards the access token and the
-refresh token, which keeps you connected for up to 30 days. Older
-versions forward only the access token, so the connection lasts about a
-day. Google and Apple accounts can't use the email code, so for them the
-connector is the way to stay connected for 30 days.
-
-### Manual fallback: paste the token
+## Paste a token
 
 If you can't or won't install the extension, you can paste the access
 token by hand. It lasts 24 hours, so syncing stops a day later until you
-reconnect. Prefer the connector or the email code.
+reconnect. Prefer Sign in with Plaud or the email code.
 
-1. Open [web.plaud.ai](https://web.plaud.ai) in a tab and sign in with
-   Google or Apple as usual.
-2. Open browser devtools (F12 / Cmd+Option+I) → **Application** →
-   **Cookies** → `https://web.plaud.ai`.
+1. Open [web.plaud.ai](https://web.plaud.ai) in a tab and sign in as
+   usual (Google, Apple or email).
+2. Open browser devtools (F12 / Cmd+Option+I), then **Application**,
+   **Cookies**, `https://web.plaud.ai`.
 3. Copy the value of the `pld_ut` cookie (the long `eyJ…` JWT).
 4. Find your region: switch devtools to **Network**, refresh the page,
    and look at which `api*.plaud.ai` host the requests go to.
    `api-euc1.plaud.ai` is EU, `api-apse1.plaud.ai` is APAC, and
    `api.plaud.ai` is Global.
-5. In Riffado, switch to the **Paste token** tab, pick that region, and
-   paste.
+5. In Riffado, open **Other ways to connect → Paste a token**, pick
+   that region under **Plaud region**, paste the value under **Access
+   token**, and click **Connect with token**.
+
+The same steps are in the dialog under **How do I get my token?**.
 
 Don't copy the `Authorization` header from a `/device/list` or
 `/file/simple/web` request. That's a workspace token Riffado can't use.
 The pasted token is encrypted at rest the same way as a code-flow token.
 
+For China (plaud.cn) accounts, pick **China Mainland** as the region
+and copy the token from `web.plaud.cn`. These steps haven't been
+verified for `web.plaud.cn`, so the cookie name and how long the token
+lasts may differ there.
+
 ## How long does a connection last?
 
-- **Email code:** 30 days. Only for Plaud accounts that sign in with
-  email and password; Google and Apple accounts can't use it.
 - **Sign in with Plaud (connector):** up to 30 days with Riffado
   Connector 0.2.4 or newer, which forwards the refresh token. Riffado
   renews the 24-hour access token in the background until then. Older
   connector versions connect for about a day.
+- **Email code:** 30 days. Only for Plaud accounts that sign in with
+  email and password; Google and Apple accounts can't use it.
 - **Pasted token:** 24 hours.
 
 Plaud's refresh tokens never extend a sign-in past its original end. If
 you connected with the connector or a pasted token, signing out of
 `web.plaud.ai` in that browser ends Riffado's connection too.
-Settings → Plaud account shows when your connection ends, and the
-dashboard shows a reconnect banner three days before. Repeat whichever
-flow above you used originally. Tokens issued by Plaud before it added
-refresh tokens last about 300 days and keep working until they expire.
+The Plaud account card under **Settings → Recorders** shows when your
+connection ends ("Connected until …"), and the library shows a
+reconnect banner three days before. Click **Reconnect** and repeat
+whichever method you used originally. Tokens issued by Plaud before it
+added refresh tokens last about 300 days and keep working until they
+expire.
 
 ## Switching accounts
 
 You can disconnect or switch the connected Plaud account at any time
-from **Settings → Plaud account**. The encrypted tokens are
-deleted; previously synced recordings stay where they are (you own that
-data on your own storage).
+from **Settings → Recorders → Sources → Plaud account**:
+
+- **Switch account** (next to "Signed in as") unlinks the current
+  account and opens the connect dialog for another one.
+- **Disconnect** stops syncing from the current account.
+
+Either way the encrypted tokens are deleted; previously synced
+recordings stay where they are (you own that data on your own storage).
