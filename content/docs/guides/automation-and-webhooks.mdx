@@ -17,10 +17,11 @@ For the full endpoint reference and code samples, see
 
 ## Personal API keys
 
-**Settings → Developer → API keys → Create API key.** Give it a name,
-optionally an expiry, and copy the key shown once. The key is shown
-exactly once — store it in your password manager or the secret manager
-of whatever tool will use it.
+**Settings → API & webhooks → API keys → Create key.** The
+**Create an API key** dialog asks for a **Name** and when it
+**Expires** (**Never** or **Pick a date**). The key is shown exactly
+once, under **Copy your new key**: store it in your password manager
+or the secret manager of whatever tool will use it.
 
 Format: `op_<24 url-safe chars>` (e.g. `op_K7vR8x...`). Keys carry
 read-only scope today; writes are not part of the public surface.
@@ -38,33 +39,38 @@ than the key itself. A database breach does not leak usable tokens. The
 key prefix (first 12 characters) is stored in plaintext so the UI can
 show you "which key was that?" without being able to reconstruct it.
 
-**Revoking a key** is a soft revoke — the row is marked `revokedAt` and
-authentication starts rejecting it immediately. You can also set an
-`expiresAt` at creation time; expired keys are rejected the same way.
+**Revoking a key** (**Revoke** on its row) is a soft revoke: the row
+is marked `revokedAt` and authentication starts rejecting it
+immediately. You can also set an expiry at creation time; expired keys
+are rejected the same way.
 
 ## Webhook endpoints
 
-**Settings → Developer → Webhooks → Create webhook.** Provide:
+**Settings → API & webhooks → Webhooks → Add webhook.** Provide:
 
-- **URL** the endpoint to POST events to.
-- **Events** one or more of the supported event types (see below).
-- **Description** optional, for your own bookkeeping.
+- **Address**: the URL to POST events to.
+- **Name** (optional): for your own bookkeeping.
+- **Send when**: one or more of the supported events (see below).
 
-You get back a signing secret of the form `whsec_<32 chars>`. The
-secret is shown once and stored encrypted at rest. Use it to verify
-incoming requests.
+After saving, the dialog shows the signing secret once, under **Copy
+the signing secret**. It has the form `whsec_<32 chars>` and is stored
+encrypted at rest. Use it to verify incoming requests.
+
+To change a webhook later, use the pencil button on its row. The edit
+dialog also has a **Send events** switch that pauses the webhook
+without losing its setup, and **Delete webhook**.
 
 ### Supported events
 
-| Event                       | When it fires                                  |
-| --------------------------- | ---------------------------------------------- |
-| `recording.synced`          | A new recording finished syncing from Plaud    |
-| `recording.updated`         | An existing recording's metadata changed       |
-| `recording.deleted`         | A recording was soft-deleted                   |
-| `transcription.completed`   | Transcription finished successfully            |
-| `transcription.failed`      | Transcription failed (final, after retries)    |
-| `summary.completed`         | Auto-summary finished successfully             |
-| `summary.failed`            | Auto-summary failed (transcript still kept)    |
+| Event                       | When it fires                                  | Label in Settings                    |
+| --------------------------- | ---------------------------------------------- | ------------------------------------ |
+| `recording.synced`          | A new recording finished syncing from Plaud    | A recording syncs                    |
+| `recording.updated`         | An existing recording's metadata changed       | A recording is renamed or changed    |
+| `recording.deleted`         | A recording was soft-deleted                   | A recording is deleted               |
+| `transcription.completed`   | Transcription finished successfully            | A transcript is ready                |
+| `transcription.failed`      | Transcription failed (final, after retries)    | Transcription fails                  |
+| `summary.completed`         | Auto-summary finished successfully             | A summary is ready                   |
+| `summary.failed`            | Auto-summary failed (transcript still kept)    | A summary fails                      |
 
 ### Delivery shape
 
@@ -136,8 +142,11 @@ be usable as an SSRF relay against your private network.
 
 Webhook deliveries are queued and processed by a background worker. A
 non-2xx response or network failure schedules an exponential-backoff
-retry. After the worker exhausts retries the delivery is marked failed
-and visible in **Settings → Developer → Webhooks → Recent deliveries**.
+retry. After the worker exhausts retries the delivery is marked failed.
+Every delivery, with its status, event, response code and number of
+tries, is listed under **Deliveries** on the webhook's row in **Settings
+→ API & webhooks → Webhooks**, where **Redeliver** queues it again
+(not while the webhook is paused).
 
 ## What writes look like
 
