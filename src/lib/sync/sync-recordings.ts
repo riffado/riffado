@@ -30,6 +30,7 @@ import {
     type MarkPlaudConnectionInvalidatedInput,
     markPlaudConnectionInvalidated,
 } from "@/lib/plaud/persist-connection";
+import { isPlaudV4RealignError } from "@/lib/plaud/v4";
 import {
     captureServerEvent,
     captureServerException,
@@ -1158,6 +1159,11 @@ async function runSyncRecordingsForUser(userId: string): Promise<SyncResult> {
             result.errors.push(
                 "Plaud rejected the stored token. Reconnect your Plaud account.",
             );
+            return result;
+        }
+
+        if (isPlaudV4RealignError(error)) {
+            result.errors.push(errorMessage);
             return result;
         }
 
