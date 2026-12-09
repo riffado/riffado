@@ -68,6 +68,10 @@ vi.mock("@/lib/auth-server", () => ({
     requireApiSession: vi.fn(async () => ({ user: { id: "user-1" } })),
 }));
 
+vi.mock("@/lib/env", () => ({
+    env: { LLM_REQUEST_TIMEOUT_MS: 10 * 60 * 1000 },
+}));
+
 // Per-table result queues keyed by the Drizzle table object the route
 // passes to `.from(...)`. Keying by table (rather than one global
 // positional array) keeps the fixture order-independent across tables:

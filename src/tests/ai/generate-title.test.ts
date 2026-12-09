@@ -23,6 +23,10 @@ vi.mock("@/lib/encryption/fields", () => ({
     decryptJsonField: vi.fn().mockReturnValue(null),
 }));
 
+vi.mock("@/lib/env", () => ({
+    env: { LLM_REQUEST_TIMEOUT_MS: 10 * 60 * 1000 },
+}));
+
 const { chatCompletionsCreate } = vi.hoisted(() => ({
     chatCompletionsCreate: vi.fn(),
 }));

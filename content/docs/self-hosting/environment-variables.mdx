@@ -39,6 +39,21 @@ overwrites forwarding headers lets clients forge their own IPs and
 defeats rate limiting. If you're not sure your proxy strips/overwrites
 these headers, leave the value unset.
 
+## AI requests
+
+| Variable                 | Default  | Effect                                                                                                         |
+| ------------------------ | -------- | -------------------------------------------------------------------------------------------------------------- |
+| `LLM_REQUEST_TIMEOUT_MS` | `600000` | Deadline in milliseconds for each summary or title request, including reading the response. Positive integer. |
+
+Raise `LLM_REQUEST_TIMEOUT_MS` if a slow self-hosted model (Ollama,
+llama.cpp, LM Studio) needs more than 10 minutes for a long transcript;
+lower it to fail fast. Auto-summary runs inside the transcription job,
+so while a summary is waiting, the next recording in the sync queue
+waits too. A request that times out or fails is not sent again. Only
+rate limits (HTTP 429), refused or unresolved connections, and
+connections dropped within 5 seconds are retried, at most twice and
+within the same deadline.
+
 ## Storage
 
 | Variable                | Default     | Effect                                                              |
