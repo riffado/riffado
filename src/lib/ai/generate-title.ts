@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
-import { OpenAI } from "openai";
 import { db } from "@/db";
 import { apiCredentials, userSettings } from "@/db/schema";
+import { createChatClient } from "@/lib/ai/chat-client";
 import { supportsEnhancement } from "@/lib/ai/provider-presets";
 import { decrypt } from "@/lib/encryption";
 import { decryptJsonField } from "@/lib/encryption/fields";
@@ -85,7 +85,7 @@ export async function generateTitleFromTranscription(
         const apiKey = decrypt(credentials.apiKey);
 
         // Create OpenAI client
-        const openai = new OpenAI({
+        const openai = createChatClient({
             apiKey,
             baseURL: credentials.baseUrl || undefined,
         });
