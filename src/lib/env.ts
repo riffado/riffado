@@ -164,6 +164,18 @@ const baseEnvSchema = z.object({
                 .max(60 * 60_000),
         ),
 
+    /**
+     * Refuse to transcribe recordings longer than this many hours (0 = no limit).
+     * A recorder left running produces files that are loaded into memory whole.
+     */
+    TRANSCRIBE_MAX_HOURS: z.coerce.number().nonnegative().optional().default(0),
+    /** Refuse to transcribe recordings larger than this many MiB (0 = no limit). */
+    TRANSCRIBE_MAX_FILE_MB: z.coerce
+        .number()
+        .nonnegative()
+        .optional()
+        .default(0),
+
     /** Compress OpenAI-style transcription inputs above this byte threshold. */
     WHISPER_MAX_BYTES: z
         .string()
@@ -793,6 +805,8 @@ function validateEnv(): Env {
             BACKGROUND_SYNC_ENABLED: process.env.BACKGROUND_SYNC_ENABLED,
             BACKGROUND_SYNC_INTERVAL_MS:
                 process.env.BACKGROUND_SYNC_INTERVAL_MS,
+            TRANSCRIBE_MAX_HOURS: process.env.TRANSCRIBE_MAX_HOURS,
+            TRANSCRIBE_MAX_FILE_MB: process.env.TRANSCRIBE_MAX_FILE_MB,
             WHISPER_MAX_BYTES: process.env.WHISPER_MAX_BYTES,
             WHISPER_COMPRESS: process.env.WHISPER_COMPRESS,
             WHISPER_COMPRESS_BITRATE_KBPS:

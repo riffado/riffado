@@ -49,6 +49,7 @@ import {
     parseTranscriptionResponse,
 } from "@/lib/transcription/format";
 import { geminiTranscribe } from "@/lib/transcription/gemini-transcribe";
+import { transcriptionLengthRefusal } from "@/lib/transcription/length-guard";
 import { createTranscriptionClient } from "@/lib/transcription/openai-client";
 import { transcribeOpenAIDiarized } from "@/lib/transcription/openai-diarized-transcribe";
 import { upsertTranscription } from "@/lib/transcription/persist";
@@ -324,6 +325,23 @@ async function transcribeRecordingInner(
                 success: false,
                 error: "Recording not found",
                 errorCode: "RECORDING_NOT_FOUND",
+            };
+        }
+
+        // Checked before any download: the whole file is loaded into memory.
+        const tooLong = transcriptionLengthRefusal(recording, {
+            maxHours: env.TRANSCRIBE_MAX_HOURS,
+            maxFileMb: env.TRANSCRIBE_MAX_FILE_MB,
+        });
+        if (tooLong) {
+            await emitEvent("transcription.failed", userId, recordingId, {
+                error: tooLong,
+            });
+            return {
+                success: false,
+                error: tooLong,
+                errorCode: "FILE_TOO_LARGE",
+                failureKind: "permanent",
             };
         }
 
