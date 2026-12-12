@@ -5,6 +5,7 @@ import { apiCredentials, userSettings } from "@/db/schema";
 import { supportsEnhancement } from "@/lib/ai/provider-presets";
 import { decrypt } from "@/lib/encryption";
 import { decryptJsonField } from "@/lib/encryption/fields";
+import { sanitizeGeneratedTitle } from "@/lib/recordings/filename";
 import { buildChatCompletionParams } from "./chat-completion-params";
 import {
     getDefaultPromptConfig,
@@ -146,21 +147,18 @@ export async function generateTitleFromTranscription(
             }),
         );
 
-        const title = response.choices[0]?.message?.content?.trim() || null;
-
-        if (!title) {
-            return null;
-        }
-
         // Clean up the title (remove quotes, colons, etc. if AI didn't follow rules)
-        let cleanedTitle = title
+        const cleanedTitle = sanitizeGeneratedTitle(
+            response.choices[0]?.message?.content ?? "",
+        )
             .replace(/^["']|["']$/g, "") // Remove surrounding quotes
             .replace(/[:;]/g, "") // Remove colons and semicolons
             .trim();
 
-        // Enforce 60 character limit
-        if (cleanedTitle.length > 60) {
-            cleanedTitle = `${cleanedTitle.substring(0, 57)}...`;
+        // Enforce 60 code point limit
+        const chars = Array.from(cleanedTitle);
+        if (chars.length > 60) {
+            return `${chars.slice(0, 57).join("")}...`;
         }
 
         return cleanedTitle || null;

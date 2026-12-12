@@ -150,6 +150,52 @@ describe("applyGeneratedTitle", () => {
         expect(workspaceSet).toHaveBeenCalledWith({ workspaceId: "ws-1" });
     });
 
+    it("sanitizes the title before the DB write and the Plaud push", async () => {
+        mockSelects(
+            [{ autoGenerateTitle: true, syncTitleToPlaud: true }],
+            [{ id: "conn-1", userId, workspaceId: "ws-1" }],
+        );
+        const [titleSet] = mockUpdates([{ plaudFileId: "plaud-1" }]);
+        const updateFilename = vi.fn().mockResolvedValue(undefined);
+        (createPlaudClient as Mock).mockResolvedValue({
+            updateFilename,
+            workspaceId: "ws-1",
+        });
+        (generateTitleFromTranscription as Mock).mockResolvedValue(
+            "Team\u0000 sync\u001b\nInjected line",
+        );
+
+        const title = await applyGeneratedTitle(
+            userId,
+            recordingId,
+            "Some transcript",
+        );
+
+        expect(title).toBe("Team sync");
+        expect(titleSet).toHaveBeenCalledWith({
+            filename: "v1:encrypted:Team sync",
+            updatedAt: expect.any(Date),
+        });
+        expect(updateFilename).toHaveBeenCalledWith("plaud-1", "Team sync");
+    });
+
+    it("writes nothing when the title is only control characters", async () => {
+        mockSelects([{ autoGenerateTitle: true, syncTitleToPlaud: true }]);
+        (generateTitleFromTranscription as Mock).mockResolvedValue(
+            "\u0000\u001b\u007f\n",
+        );
+
+        const title = await applyGeneratedTitle(
+            userId,
+            recordingId,
+            "Some transcript",
+        );
+
+        expect(title).toBeNull();
+        expect(db.update).not.toHaveBeenCalled();
+        expect(createPlaudClient).not.toHaveBeenCalled();
+    });
+
     it("keeps the stored title when the Plaud push fails", async () => {
         mockSelects(
             [{ autoGenerateTitle: true, syncTitleToPlaud: true }],

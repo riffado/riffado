@@ -15,12 +15,7 @@ vi.mock("@/lib/transcription/transcribe-recording", () => ({
     storeBrowserTranscription: vi.fn(),
 }));
 
-vi.mock("@/lib/ai/apply-generated-title", () => ({
-    applyGeneratedTitle: vi.fn().mockResolvedValue("Generated Title"),
-}));
-
 import { POST } from "@/app/api/recordings/[id]/transcription/from-browser/route";
-import { applyGeneratedTitle } from "@/lib/ai/apply-generated-title";
 import { storeBrowserTranscription } from "@/lib/transcription/transcribe-recording";
 
 function post(body: unknown) {
@@ -42,7 +37,7 @@ describe("POST /api/recordings/[id]/transcription/from-browser", () => {
         vi.clearAllMocks();
     });
 
-    it("applies a generated title after the browser transcript is stored", async () => {
+    it("stores the browser transcript for the session user and returns it", async () => {
         (storeBrowserTranscription as Mock).mockResolvedValue({
             success: true,
             text: "hello world",
@@ -52,14 +47,20 @@ describe("POST /api/recordings/[id]/transcription/from-browser", () => {
         const res = await post({ text: "hello world", model: "whisper-base" });
 
         expect(res.status).toBe(200);
-        expect(applyGeneratedTitle).toHaveBeenCalledWith(
-            "user-1",
-            "rec-1",
-            "hello world",
-        );
+        await expect(res.json()).resolves.toEqual({
+            transcription: "hello world",
+            detectedLanguage: "en",
+        });
+        expect(storeBrowserTranscription).toHaveBeenCalledWith({
+            userId: "user-1",
+            recordingId: "rec-1",
+            text: "hello world",
+            detectedLanguage: null,
+            model: "whisper-base",
+        });
     });
 
-    it("does not generate a title when storing the transcript fails", async () => {
+    it("maps a missing recording to 404", async () => {
         (storeBrowserTranscription as Mock).mockResolvedValue({
             success: false,
             error: "Recording not found",
@@ -69,6 +70,5 @@ describe("POST /api/recordings/[id]/transcription/from-browser", () => {
         const res = await post({ text: "hello world", model: "whisper-base" });
 
         expect(res.status).toBe(404);
-        expect(applyGeneratedTitle).not.toHaveBeenCalled();
     });
 });

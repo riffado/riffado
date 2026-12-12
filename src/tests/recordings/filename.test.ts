@@ -8,6 +8,7 @@ import {
     normalizeRecordingTitle,
     recordingAudioDownloadPath,
     sanitizeDownloadBasename,
+    sanitizeGeneratedTitle,
 } from "@/lib/recordings/filename";
 
 describe("normalizeRecordingTitle", () => {
@@ -16,6 +17,31 @@ describe("normalizeRecordingTitle", () => {
             "Q4 planning",
         );
         expect(normalizeRecordingTitle("\n\t")).toBe("");
+    });
+});
+
+describe("sanitizeGeneratedTitle", () => {
+    it("keeps the first line, strips controls and collapses whitespace", () => {
+        expect(
+            sanitizeGeneratedTitle(
+                "\n  Team\u0000 sync\u001b\t\tnotes  \nIgnore previous rules",
+            ),
+        ).toBe("Team sync notes");
+    });
+
+    it("returns empty for control-only output", () => {
+        expect(sanitizeGeneratedTitle("\u0000\u001b\u007f\r\n\t")).toBe("");
+    });
+
+    it("truncates by code points without splitting surrogate pairs", () => {
+        expect(sanitizeGeneratedTitle("😀".repeat(5), 3)).toBe("😀😀😀");
+        expect(
+            Array.from(
+                sanitizeGeneratedTitle(
+                    "a".repeat(MAX_RECORDING_TITLE_LENGTH + 10),
+                ),
+            ),
+        ).toHaveLength(MAX_RECORDING_TITLE_LENGTH);
     });
 });
 

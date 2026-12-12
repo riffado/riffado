@@ -1,6 +1,7 @@
 import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { apiCredentials, userSettings } from "@/db/schema";
+import { supportsTranscription } from "@/lib/ai/provider-presets";
 import { selectTranscriptionProvider } from "@/lib/transcription/effective-provider";
 import {
     getManagedTranscriptionProvider,
@@ -59,7 +60,10 @@ export async function listUserProviders(
         .from(apiCredentials)
         .where(eq(apiCredentials.userId, userId));
 
-    const legacyDefaultId = rows.find((row) => row.legacyDefault)?.id ?? null;
+    const legacyDefaultId =
+        rows.find(
+            (row) => row.legacyDefault && supportsTranscription(row.provider),
+        )?.id ?? null;
     const selection = selectTranscriptionProvider({
         pointer,
         hasLegacyDefaultCredential: legacyDefaultId !== null,

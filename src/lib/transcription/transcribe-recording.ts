@@ -64,6 +64,7 @@ import { emitEvent } from "@/lib/webhooks/emit";
 export type TranscribeErrorCode =
     | "RECORDING_NOT_FOUND"
     | "NO_TRANSCRIPTION_PROVIDER"
+    | "PROVIDER_UNSUPPORTED"
     | "RECORDING_DELETED"
     | "HOSTED_LOCKED_OUT"
     | "MYNAH_BUDGET_EXHAUSTED"
@@ -82,9 +83,9 @@ export interface StoreBrowserTranscriptionInput {
  * Persist a transcription produced in the browser by Transformers.js.
  *
  * Mirrors the persistence half of `transcribeRecording` (tombstone check,
- * at-rest encryption, upsert, `transcription.completed` event) but skips
- * the server-side provider call. Title generation is left to the caller
- * (see `applyGeneratedTitle`).
+ * at-rest encryption, upsert, title generation, `transcription.completed`
+ * event) but skips the server-side provider call. The generated title is
+ * applied before the event fires, so webhook consumers see the new filename.
  */
 export async function storeBrowserTranscription(
     input: StoreBrowserTranscriptionInput,
@@ -206,6 +207,7 @@ export async function storeBrowserTranscription(
         throw txError;
     }
 
+    await applyGeneratedTitle(userId, recordingId, text);
     await emitEvent("transcription.completed", userId, recordingId);
     await captureServerEvent({
         distinctId: userId,
@@ -415,7 +417,7 @@ async function transcribeRecordingInner(
             return {
                 success: false,
                 error: `${credentials.provider} does not support transcription`,
-                errorCode: "NO_TRANSCRIPTION_PROVIDER",
+                errorCode: "PROVIDER_UNSUPPORTED",
             };
         }
 

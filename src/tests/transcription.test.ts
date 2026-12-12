@@ -222,11 +222,26 @@ describe("Transcription", () => {
         });
 
         it.each([
-            { label: "explicit providerId", providerId: "anthropic-cred" },
-            { label: "stored pointer", providerId: undefined },
-        ])("rejects a chat-only provider (Anthropic) before touching audio ($label)", async ({
+            {
+                label: "explicit providerId",
+                providerId: "anthropic-cred",
+                source: "explicit",
+            },
+            {
+                label: "stored pointer",
+                providerId: undefined,
+                source: "pointer",
+            },
+            {
+                label: "legacy default",
+                providerId: undefined,
+                source: "legacy",
+            },
+        ] as const)("rejects a chat-only provider (Anthropic) before touching audio ($label)", async ({
             providerId,
+            source,
         }) => {
+            (isMynahConfigured as Mock).mockReturnValue(true);
             const rows = (value: unknown[]) => ({
                 from: vi.fn().mockReturnValue({
                     where: vi.fn().mockReturnValue({
@@ -234,6 +249,14 @@ describe("Transcription", () => {
                     }),
                 }),
             });
+            const anthropic = {
+                id: "anthropic-cred",
+                provider: "Anthropic",
+                apiKey: "encrypted-key",
+                baseUrl: "https://api.anthropic.com/v1",
+                defaultModel: "claude-haiku-5-5",
+                isDefaultTranscription: source === "legacy",
+            };
             const select = db.select as Mock;
             select
                 .mockReturnValueOnce(
@@ -246,43 +269,38 @@ describe("Transcription", () => {
                     ]),
                 )
                 .mockReturnValueOnce(rows([]));
-            if (!providerId) select.mockReturnValueOnce(rows([]));
-            select
-                .mockReturnValueOnce(
-                    rows([
-                        {
-                            id: "settings-1",
-                            defaultTranscriptionProviderId: providerId
-                                ? null
-                                : "anthropic-cred",
-                        },
-                    ]),
-                )
-                .mockReturnValueOnce(
-                    rows([
-                        {
-                            id: "anthropic-cred",
-                            provider: "Anthropic",
-                            apiKey: "encrypted-key",
-                            baseUrl: "https://api.anthropic.com/v1",
-                            defaultModel: "claude-haiku-5-5",
-                        },
-                    ]),
+            if (source !== "explicit") {
+                select.mockReturnValueOnce(
+                    rows(source === "legacy" ? [anthropic] : []),
                 );
+            }
+            select.mockReturnValueOnce(
+                rows([
+                    {
+                        id: "settings-1",
+                        defaultTranscriptionProviderId:
+                            source === "pointer" ? "anthropic-cred" : null,
+                    },
+                ]),
+            );
+            if (source !== "legacy")
+                select.mockReturnValueOnce(rows([anthropic]));
 
             const result = await transcribeRecording(
                 mockUserId,
                 mockRecordingId,
                 { providerId },
             );
+            (isMynahConfigured as Mock).mockReturnValue(false);
 
             expect(result).toMatchObject({
                 success: false,
-                errorCode: "NO_TRANSCRIPTION_PROVIDER",
+                errorCode: "PROVIDER_UNSUPPORTED",
                 error: "Anthropic does not support transcription",
             });
             expect(createUserStorageProvider).not.toHaveBeenCalled();
             expect(OpenAI).not.toHaveBeenCalled();
+            expect(transcribeViaMynah).not.toHaveBeenCalled();
             expect(emitEvent).not.toHaveBeenCalled();
         });
 
@@ -663,6 +681,7 @@ describe("Transcription", () => {
             });
             expect(result.success).toBe(false);
             expect(result.errorCode).toBe("RECORDING_DELETED");
+            expect(applyGeneratedTitle).not.toHaveBeenCalled();
             expect(emitEvent).not.toHaveBeenCalled();
         });
 
@@ -695,10 +714,20 @@ describe("Transcription", () => {
             expect(inserted.detectedLanguage).toBe("fr");
             // Text is at-rest-encrypted before storage.
             expect(inserted.text).toBe("v1:encrypted:new transcript text");
+            expect(applyGeneratedTitle).toHaveBeenCalledWith(
+                mockUserId,
+                mockRecordingId,
+                "new transcript text",
+            );
             expect(emitEvent).toHaveBeenCalledWith(
                 "transcription.completed",
                 mockUserId,
                 mockRecordingId,
+            );
+            expect(
+                (emitEvent as Mock).mock.invocationCallOrder[0],
+            ).toBeGreaterThan(
+                (applyGeneratedTitle as Mock).mock.invocationCallOrder[0],
             );
         });
 

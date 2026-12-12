@@ -4,6 +4,7 @@ import { plaudConnections, recordings, userSettings } from "@/db/schema";
 import { generateTitleFromTranscription } from "@/lib/ai/generate-title";
 import { encryptText } from "@/lib/encryption/fields";
 import { createPlaudClient } from "@/lib/plaud/client-factory";
+import { sanitizeGeneratedTitle } from "@/lib/recordings/filename";
 
 /**
  * Generate a title from a plaintext transcript and store it as the
@@ -33,7 +34,9 @@ export async function applyGeneratedTitle(
 
         if (!(settings?.autoGenerateTitle ?? true)) return null;
 
-        const title = await generateTitleFromTranscription(userId, transcript);
+        const title = sanitizeGeneratedTitle(
+            (await generateTitleFromTranscription(userId, transcript)) ?? "",
+        );
         if (!title) return null;
 
         const [updated] = await db

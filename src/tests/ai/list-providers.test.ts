@@ -25,12 +25,13 @@ import { RIFFADO_INCLUDED_PROVIDER_ID } from "@/lib/transcription/included-provi
 interface CredentialRow {
     id: string;
     legacyDefault: boolean;
+    provider?: string;
 }
 
 function mockQueries(pointer: string | null, credentials: CredentialRow[]) {
     const rows = credentials.map((c) => ({
         id: c.id,
-        provider: "Groq",
+        provider: c.provider ?? "Groq",
         baseUrl: null,
         defaultModel: null,
         isDefaultEnhancement: false,
@@ -76,6 +77,15 @@ describe("listUserProviders transcription default", () => {
             { id: "cred-b", legacyDefault: true },
         ]);
         await expect(selectedIds()).resolves.toEqual(["cred-b"]);
+    });
+
+    it("never marks a legacy default that cannot transcribe", async () => {
+        mockQueries(null, [
+            { id: "cred-claude", legacyDefault: true, provider: "Anthropic" },
+        ]);
+        await expect(selectedIds()).resolves.toEqual([
+            RIFFADO_INCLUDED_PROVIDER_ID,
+        ]);
     });
 
     it("marks the pointer over a stale legacy flag", async () => {
