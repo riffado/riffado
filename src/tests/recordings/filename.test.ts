@@ -18,6 +18,15 @@ describe("normalizeRecordingTitle", () => {
         );
         expect(normalizeRecordingTitle("\n\t")).toBe("");
     });
+
+    it("strips C1 control characters and keeps legitimate text", () => {
+        expect(normalizeRecordingTitle("Q4\u0085 planning\u009b")).toBe(
+            "Q4 planning",
+        );
+        expect(
+            normalizeRecordingTitle("\u0080Caf\u00e9 \u00a0notes\u009f"),
+        ).toBe("Caf\u00e9 \u00a0notes");
+    });
 });
 
 describe("sanitizeGeneratedTitle", () => {
@@ -31,6 +40,20 @@ describe("sanitizeGeneratedTitle", () => {
 
     it("returns empty for control-only output", () => {
         expect(sanitizeGeneratedTitle("\u0000\u001b\u007f\r\n\t")).toBe("");
+        expect(sanitizeGeneratedTitle("\u0080\u0085\u009b\u009f")).toBe("");
+    });
+
+    it("strips C1 controls (NEL, CSI)", () => {
+        expect(sanitizeGeneratedTitle("Team \u0085sync")).toBe("Team sync");
+        expect(sanitizeGeneratedTitle("Team\u009b[31m sync")).toBe(
+            "Team[31m sync",
+        );
+    });
+
+    it("folds Unicode line and paragraph separators into single spaces", () => {
+        expect(sanitizeGeneratedTitle("Team\u2028sync\u2029 notes")).toBe(
+            "Team sync notes",
+        );
     });
 
     it("truncates by code points without splitting surrogate pairs", () => {

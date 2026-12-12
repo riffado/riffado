@@ -33,7 +33,9 @@ export interface ProviderListItem {
  * marks the provider transcription actually uses, resolved with
  * `selectTranscriptionProvider`, so an unset pointer shows the legacy
  * default credential or Mynah as selected (Mynah only while the plan
- * includes it).
+ * includes it). When that resolves to a credential that cannot transcribe,
+ * nothing is marked, matching the runtime's `PROVIDER_UNSUPPORTED` failure
+ * so the user can pick a provider and save the pointer.
  * When the instance offers managed transcription, it is prepended as a
  * first-class entry.
  */
@@ -60,20 +62,22 @@ export async function listUserProviders(
         .from(apiCredentials)
         .where(eq(apiCredentials.userId, userId));
 
-    const legacyDefaultId =
-        rows.find(
-            (row) => row.legacyDefault && supportsTranscription(row.provider),
-        )?.id ?? null;
+    const legacyDefaultId = rows.find((row) => row.legacyDefault)?.id ?? null;
     const selection = selectTranscriptionProvider({
         pointer,
         hasLegacyDefaultCredential: legacyDefaultId !== null,
     });
-    const effectiveId =
+    const resolvedId =
         selection.kind === "managed"
             ? RIFFADO_INCLUDED_PROVIDER_ID
             : selection.kind === "credential"
               ? (selection.credentialId ?? legacyDefaultId)
               : null;
+    const resolvedRow = rows.find((row) => row.id === resolvedId);
+    const effectiveId =
+        resolvedRow && !supportsTranscription(resolvedRow.provider)
+            ? null
+            : resolvedId;
 
     const credentials: ProviderListItem[] = rows.map(
         ({ legacyDefault: _legacyDefault, ...row }) => ({

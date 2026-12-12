@@ -79,13 +79,20 @@ describe("listUserProviders transcription default", () => {
         await expect(selectedIds()).resolves.toEqual(["cred-b"]);
     });
 
-    it("never marks a legacy default that cannot transcribe", async () => {
+    it("marks nothing (not Mynah) when the legacy default cannot transcribe", async () => {
         mockQueries(null, [
+            { id: "cred-groq", legacyDefault: false },
             { id: "cred-claude", legacyDefault: true, provider: "Anthropic" },
         ]);
-        await expect(selectedIds()).resolves.toEqual([
-            RIFFADO_INCLUDED_PROVIDER_ID,
+        await expect(selectedIds()).resolves.toEqual([]);
+    });
+
+    it("marks nothing when the pointer names a credential that cannot transcribe", async () => {
+        mockQueries("cred-claude", [
+            { id: "cred-groq", legacyDefault: false },
+            { id: "cred-claude", legacyDefault: false, provider: "Anthropic" },
         ]);
+        await expect(selectedIds()).resolves.toEqual([]);
     });
 
     it("marks the pointer over a stale legacy flag", async () => {

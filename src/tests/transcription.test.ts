@@ -60,6 +60,7 @@ import { OpenAI } from "openai";
 import { db } from "@/db";
 import { recordings } from "@/db/schema";
 import { applyGeneratedTitle } from "@/lib/ai/apply-generated-title";
+import { decrypt } from "@/lib/encryption";
 import {
     isMynahConfigured,
     transcribeViaMynah,
@@ -298,6 +299,7 @@ describe("Transcription", () => {
                 errorCode: "PROVIDER_UNSUPPORTED",
                 error: "Anthropic does not support transcription",
             });
+            expect(decrypt).not.toHaveBeenCalled();
             expect(createUserStorageProvider).not.toHaveBeenCalled();
             expect(OpenAI).not.toHaveBeenCalled();
             expect(transcribeViaMynah).not.toHaveBeenCalled();
