@@ -16,6 +16,7 @@ import {
     isLocalPreset,
     type ProviderPreset,
     supportsEnhancement,
+    supportsTranscription,
 } from "@/lib/ai/provider-presets";
 import { cn } from "@/lib/utils";
 
@@ -30,6 +31,7 @@ const PRESET_TILES: Record<string, { mark: string; description: string }> = {
     OpenRouter: { mark: "OR", description: "Many models with one key" },
     "Google Gemini": { mark: "GE", description: "Gemini models" },
     ElevenLabs: { mark: "EL", description: "Scribe. Transcription only" },
+    Anthropic: { mark: "AN", description: "Claude. Summaries and titles only" },
     "LM Studio": { mark: "LM", description: "Nothing leaves your network" },
     Ollama: { mark: "OL", description: "Nothing leaves your network" },
 };
@@ -221,6 +223,7 @@ export function UseItForRows({
         ? providers.find((p) => p.id === providerId)
         : undefined;
     const canSummarize = supportsEnhancement(providerName);
+    const canTranscribe = supportsTranscription(providerName);
     const summariesIsCurrent =
         providerId !== undefined &&
         summariesProviderId(providers) === providerId;
@@ -239,17 +242,22 @@ export function UseItForRows({
             <div className="squircle flex flex-col divide-y divide-border rounded-[var(--radius-control)] border border-border">
                 <UseRow
                     title="Transcription"
-                    line={defaultChangeLine({
-                        checked: transcription,
-                        isCurrent: current?.isDefaultTranscription === true,
-                        otherDefault: transcriptionDefaultName(
-                            providers,
-                            providerId,
-                        ),
-                    })}
-                    checked={transcription}
+                    line={
+                        !canTranscribe
+                            ? `${providerName} writes summaries and titles only`
+                            : defaultChangeLine({
+                                  checked: transcription,
+                                  isCurrent:
+                                      current?.isDefaultTranscription === true,
+                                  otherDefault: transcriptionDefaultName(
+                                      providers,
+                                      providerId,
+                                  ),
+                              })
+                    }
+                    checked={canTranscribe && transcription}
                     onCheckedChange={onTranscriptionChange}
-                    disabled={disabled}
+                    disabled={disabled || !canTranscribe}
                 />
                 <UseRow
                     title="Summaries and titles"

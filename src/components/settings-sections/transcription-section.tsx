@@ -36,6 +36,7 @@ import {
     SelectValue,
 } from "@/components/ui/select";
 import { useSettings } from "@/hooks/use-settings";
+import { supportsTranscription } from "@/lib/ai/provider-presets";
 import { toast } from "@/lib/toast";
 
 // ISO-639-1 codes from Whisper's supported-languages list. Sticking to
@@ -467,8 +468,13 @@ export function TranscriptionSection({
                                 }
                                 title={provider.provider}
                                 description={
-                                    providerSummaryLine(provider) ??
-                                    "Audio is sent to this provider"
+                                    !supportsTranscription(provider.provider)
+                                        ? "Summaries and titles only"
+                                        : (providerSummaryLine(provider) ??
+                                          "Audio is sent to this provider")
+                                }
+                                disabled={
+                                    !supportsTranscription(provider.provider)
                                 }
                                 onSelect={handleSelectProvider}
                             />

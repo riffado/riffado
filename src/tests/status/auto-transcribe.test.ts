@@ -57,6 +57,7 @@ describe("auto-transcribe status recording", () => {
             "MYNAH_BUDGET_EXHAUSTED",
             "FILE_TOO_LARGE",
             "NO_TRANSCRIPTION_PROVIDER",
+            "PROVIDER_UNSUPPORTED",
             "RECORDING_NOT_FOUND",
             "RECORDING_DELETED",
         ] as const) {
