@@ -23,6 +23,17 @@ export function usesMaxCompletionTokens(model: string): boolean {
 }
 
 /**
+ * Claude models reached through Anthropic's OpenAI-compatible endpoint
+ * reject any `temperature` below 1 with HTTP 400, and think by default,
+ * which spends from the same `max_tokens` budget as the answer.
+ */
+const CLAUDE_MIN_MAX_TOKENS = 16_000;
+
+export function isClaudeModel(model: string): boolean {
+    return model.toLowerCase().startsWith("claude-");
+}
+
+/**
  * Build the parameter object passed to `openai.chat.completions.create`.
  *
  * Centralised so every call site picks the right token-limit parameter for
@@ -35,6 +46,14 @@ export function buildChatCompletionParams(args: {
     maxTokens: number;
 }): ChatCompletionCreateParamsNonStreaming {
     const { model, messages, temperature, maxTokens } = args;
+
+    if (isClaudeModel(model)) {
+        return {
+            model,
+            messages,
+            max_tokens: Math.max(maxTokens, CLAUDE_MIN_MAX_TOKENS),
+        };
+    }
 
     const base = {
         model,

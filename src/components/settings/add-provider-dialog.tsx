@@ -27,6 +27,7 @@ import {
     isLocalPreset,
     type ProviderPreset,
     supportsEnhancement,
+    supportsTranscription,
 } from "@/lib/ai/provider-presets";
 import { parseApiError } from "@/lib/api-errors";
 import { toast } from "@/lib/toast";
@@ -92,7 +93,9 @@ export function AddProviderDialog({
         setApiKey("");
         setBaseUrl(preset.baseUrl);
         setModel(preset.defaultModel);
-        setUseTranscription(!mynahIsDefault);
+        setUseTranscription(
+            !mynahIsDefault && supportsTranscription(preset.name),
+        );
         setUseSummaries(supportsEnhancement(preset.name));
         setErrors({});
     };
@@ -130,7 +133,8 @@ export function AddProviderDialog({
                     apiKey: apiKey.trim(),
                     baseUrl: baseUrl.trim() || null,
                     defaultModel: model.trim() || null,
-                    isDefaultTranscription: useTranscription,
+                    isDefaultTranscription:
+                        useTranscription && supportsTranscription(presetName),
                     isDefaultEnhancement:
                         useSummaries && supportsEnhancement(presetName),
                 }),
@@ -318,7 +322,10 @@ export function AddProviderDialog({
 
                         <WhatGetsSentNote
                             providerName={presetName}
-                            transcription={useTranscription}
+                            transcription={
+                                useTranscription &&
+                                supportsTranscription(presetName)
+                            }
                             summaries={
                                 useSummaries && supportsEnhancement(presetName)
                             }
