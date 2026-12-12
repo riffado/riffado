@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { applyGeneratedTitle } from "@/lib/ai/apply-generated-title";
 import { requireApiSession } from "@/lib/auth-server";
 import { AppError, apiHandler, ErrorCode } from "@/lib/errors";
 import { storeBrowserTranscription } from "@/lib/transcription/transcribe-recording";
@@ -78,6 +79,8 @@ export const POST = apiHandler<IdContext>(async (request, context) => {
                 );
         }
     }
+
+    await applyGeneratedTitle(session.user.id, id, parsed.data.text);
 
     return NextResponse.json({
         transcription: result.text ?? "",

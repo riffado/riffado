@@ -52,20 +52,14 @@ vi.mock("@/lib/hosted/transcription/mynah", () => ({
     transcribeViaMynah: vi.fn(),
 }));
 
-vi.mock("@/lib/ai/generate-title", () => ({
-    generateTitleFromTranscription: vi
-        .fn()
-        .mockResolvedValue("Generated Title"),
-}));
-
-vi.mock("@/lib/plaud/client-factory", () => ({
-    createPlaudClient: vi.fn(),
+vi.mock("@/lib/ai/apply-generated-title", () => ({
+    applyGeneratedTitle: vi.fn().mockResolvedValue("Generated Title"),
 }));
 
 import { OpenAI } from "openai";
 import { db } from "@/db";
 import { recordings } from "@/db/schema";
-import { generateTitleFromTranscription } from "@/lib/ai/generate-title";
+import { applyGeneratedTitle } from "@/lib/ai/apply-generated-title";
 import {
     isMynahConfigured,
     transcribeViaMynah,
@@ -353,7 +347,7 @@ describe("Transcription", () => {
             });
         });
 
-        it("bumps recording updatedAt and emits completion after generated title is stored", async () => {
+        it("bumps recording updatedAt and emits completion after the generated title is applied", async () => {
             const mockCreate = vi.fn().mockResolvedValue({
                 text: "Fresh transcript",
                 language: "en",
@@ -364,10 +358,6 @@ describe("Transcription", () => {
                     audio: { transcriptions: { create: mockCreate } },
                 };
             });
-            (generateTitleFromTranscription as Mock).mockResolvedValue(
-                "Generated Title",
-            );
-
             (db.select as Mock)
                 .mockReturnValueOnce({
                     from: vi.fn().mockReturnValue({
@@ -465,14 +455,6 @@ describe("Transcription", () => {
                 ) => callback(tx),
             );
 
-            const titleUpdateWhere = vi.fn().mockResolvedValue(undefined);
-            const titleUpdateSet = vi.fn().mockReturnValue({
-                where: titleUpdateWhere,
-            });
-            (db.update as Mock).mockReturnValue({
-                set: titleUpdateSet,
-            });
-
             const result = await transcribeRecording(
                 mockUserId,
                 mockRecordingId,
@@ -484,10 +466,11 @@ describe("Transcription", () => {
             expect(recordingBumpSet).toHaveBeenCalledWith({
                 updatedAt: expect.any(Date),
             });
-            expect(titleUpdateSet).toHaveBeenCalledWith({
-                filename: "v1:encrypted:Generated Title",
-                updatedAt: expect.any(Date),
-            });
+            expect(applyGeneratedTitle).toHaveBeenCalledWith(
+                mockUserId,
+                mockRecordingId,
+                "Fresh transcript",
+            );
             expect(emitEvent).toHaveBeenCalledWith(
                 "transcription.completed",
                 mockUserId,
@@ -495,7 +478,9 @@ describe("Transcription", () => {
             );
             expect(
                 (emitEvent as Mock).mock.invocationCallOrder[0],
-            ).toBeGreaterThan(titleUpdateWhere.mock.invocationCallOrder[0]);
+            ).toBeGreaterThan(
+                (applyGeneratedTitle as Mock).mock.invocationCallOrder[0],
+            );
         });
     });
 

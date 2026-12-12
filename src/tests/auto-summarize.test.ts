@@ -60,12 +60,8 @@ vi.mock("@/lib/hosted/transcription/mynah", () => ({
     transcribeViaMynah: vi.fn(),
 }));
 
-vi.mock("@/lib/ai/generate-title", () => ({
-    generateTitleFromTranscription: vi.fn().mockResolvedValue(null),
-}));
-
-vi.mock("@/lib/plaud/client-factory", () => ({
-    createPlaudClient: vi.fn(),
+vi.mock("@/lib/ai/apply-generated-title", () => ({
+    applyGeneratedTitle: vi.fn().mockResolvedValue(null),
 }));
 
 vi.mock("@/lib/summary/generate-summary", () => ({
@@ -269,7 +265,7 @@ describe("Auto-summarize integration with transcribeRecording", () => {
         expect(generateSummaryForRecording).toHaveBeenCalledWith(
             mockUserId,
             mockRecordingId,
-            { presetId: undefined, trigger: "auto" },
+            { presetId: undefined, trigger: "auto", generateTitle: false },
         );
         expect(emitEvent).toHaveBeenCalledWith(
             "summary.completed",
@@ -300,7 +296,11 @@ describe("Auto-summarize integration with transcribeRecording", () => {
         expect(generateSummaryForRecording).toHaveBeenCalledWith(
             mockUserId,
             mockRecordingId,
-            { presetId: "meeting-notes", trigger: "auto" },
+            {
+                presetId: "meeting-notes",
+                trigger: "auto",
+                generateTitle: false,
+            },
         );
     });
 

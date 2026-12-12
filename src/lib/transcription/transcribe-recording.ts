@@ -3,19 +3,17 @@ import { db } from "@/db";
 import {
     aiEnhancements,
     apiCredentials,
-    plaudConnections,
     recordings,
     transcriptions,
     userSettings,
 } from "@/db/schema";
-import { generateTitleFromTranscription } from "@/lib/ai/generate-title";
+import { applyGeneratedTitle } from "@/lib/ai/apply-generated-title";
 import { findPreset, getTranscriptionStyle } from "@/lib/ai/provider-presets";
 import { decrypt } from "@/lib/encryption";
 import { decryptText, encryptText } from "@/lib/encryption/fields";
 import { isHostedLockedOut } from "@/lib/entitlements";
 import { env } from "@/lib/env";
 import { transcribeViaMynah } from "@/lib/hosted/transcription/mynah";
-import { createPlaudClient } from "@/lib/plaud/client-factory";
 import {
     captureServerEvent,
     captureServerException,
@@ -81,11 +79,8 @@ export interface StoreBrowserTranscriptionInput {
  *
  * Mirrors the persistence half of `transcribeRecording` (tombstone check,
  * at-rest encryption, upsert, `transcription.completed` event) but skips
- * the server-side provider call. Auto-generated title and Plaud title
- * sync are intentionally NOT run from this path; browser-only users
- * typically have no AI provider configured and the title generation
- * would silently fail. If a browser-transcribing user later wants a
- * generated title they can trigger it once they configure an AI key.
+ * the server-side provider call. Title generation is left to the caller
+ * (see `applyGeneratedTitle`).
  */
 export async function storeBrowserTranscription(
     input: StoreBrowserTranscriptionInput,
@@ -382,8 +377,6 @@ async function transcribeRecordingInner(
         const quality = settings?.transcriptionQuality || "balanced";
         const diarize = settings?.speakerDiarization ?? true;
         const numSpeakers = settings?.diarizationSpeakerCount ?? undefined;
-        const autoGenerateTitle = settings?.autoGenerateTitle ?? true;
-        const syncTitleToPlaud = settings?.syncTitleToPlaud ?? false;
         const autoSummarize = settings?.autoSummarize ?? false;
         const autoSummarizePreset = settings?.autoSummarizePreset ?? null;
         const pointer = settings?.defaultTranscriptionProviderId ?? null;
@@ -643,83 +636,7 @@ async function transcribeRecordingInner(
                 );
         }
 
-        if (autoGenerateTitle && transcriptionText.trim()) {
-            try {
-                const generatedTitle = await generateTitleFromTranscription(
-                    userId,
-                    transcriptionText,
-                );
-
-                if (generatedTitle) {
-                    // Encrypt the generated title before storing it as the
-                    // recording's filename. The plaintext is still available
-                    // below for the optional sync-to-Plaud push.
-                    await db
-                        .update(recordings)
-                        .set({
-                            filename: encryptText(generatedTitle),
-                            updatedAt: new Date(),
-                        })
-                        .where(
-                            and(
-                                eq(recordings.id, recordingId),
-                                eq(recordings.userId, userId),
-                                isNull(recordings.deletedAt),
-                            ),
-                        );
-
-                    if (syncTitleToPlaud) {
-                        try {
-                            const [connection] = await db
-                                .select()
-                                .from(plaudConnections)
-                                .where(eq(plaudConnections.userId, userId))
-                                .limit(1);
-
-                            if (connection) {
-                                const plaudClient =
-                                    await createPlaudClient(connection);
-                                await plaudClient.updateFilename(
-                                    recording.plaudFileId,
-                                    generatedTitle,
-                                );
-                                // Backfill workspaceId if newly resolved.
-                                // Always scope user-owned UPDATEs by userId
-                                // even when filtering by id (per AGENTS.md).
-                                const resolved = plaudClient.workspaceId;
-                                if (
-                                    resolved &&
-                                    resolved !== connection.workspaceId
-                                ) {
-                                    await db
-                                        .update(plaudConnections)
-                                        .set({ workspaceId: resolved })
-                                        .where(
-                                            and(
-                                                eq(
-                                                    plaudConnections.id,
-                                                    connection.id,
-                                                ),
-                                                eq(
-                                                    plaudConnections.userId,
-                                                    userId,
-                                                ),
-                                            ),
-                                        );
-                                }
-                            }
-                        } catch (error) {
-                            console.error(
-                                "Failed to sync title to Plaud:",
-                                error,
-                            );
-                        }
-                    }
-                }
-            } catch (error) {
-                console.error("Failed to generate title:", error);
-            }
-        }
+        await applyGeneratedTitle(userId, recordingId, transcriptionText);
 
         await emitEvent("transcription.completed", userId, recordingId);
         await captureServerEvent({
@@ -764,6 +681,7 @@ async function transcribeRecordingInner(
                     await generateSummaryForRecording(userId, recordingId, {
                         presetId: autoSummarizePreset ?? undefined,
                         trigger: "auto",
+                        generateTitle: false,
                     });
                     await emitEvent("summary.completed", userId, recordingId);
                 } catch (error) {

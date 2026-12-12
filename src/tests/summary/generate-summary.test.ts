@@ -28,6 +28,10 @@ vi.mock("@/lib/posthog-server", () => ({
     captureServerEvent: vi.fn().mockResolvedValue(undefined),
 }));
 
+vi.mock("@/lib/ai/apply-generated-title", () => ({
+    applyGeneratedTitle: vi.fn().mockResolvedValue(null),
+}));
+
 vi.mock("@/lib/transcription/persist", () => ({
     upsertEnhancement: vi.fn().mockResolvedValue({ committed: true }),
 }));
@@ -47,8 +51,10 @@ vi.mock("openai", () => {
 });
 
 import { db } from "@/db";
+import { applyGeneratedTitle } from "@/lib/ai/apply-generated-title";
 import { ErrorCode } from "@/lib/errors";
 import { generateSummaryForRecording } from "@/lib/summary/generate-summary";
+import { upsertEnhancement } from "@/lib/transcription/persist";
 
 const userId = "user-1";
 const recordingId = "rec-1";
@@ -167,5 +173,54 @@ describe("generateSummaryForRecording -- enhancement provider exclusion", () => 
             code: ErrorCode.AI_PROVIDER_NOT_CONFIGURED,
         });
         expect(chatCompletionsCreate).not.toHaveBeenCalled();
+    });
+});
+
+describe("generateSummaryForRecording -- title generation", () => {
+    const openAiCredential = {
+        id: "creds-oai",
+        provider: "OpenAI",
+        apiKey: "enc-2",
+        baseUrl: null,
+        defaultModel: "gpt-4o-mini",
+        isDefaultEnhancement: true,
+        createdAt: new Date("2026-01-02"),
+    };
+
+    it("applies a generated title from the decrypted transcript after the summary is stored", async () => {
+        mockLookups([openAiCredential]);
+
+        await generateSummaryForRecording(userId, recordingId);
+
+        expect(applyGeneratedTitle).toHaveBeenCalledWith(
+            userId,
+            recordingId,
+            "raw transcript",
+        );
+        expect(
+            (applyGeneratedTitle as Mock).mock.invocationCallOrder[0],
+        ).toBeGreaterThan(
+            (upsertEnhancement as Mock).mock.invocationCallOrder[0],
+        );
+    });
+
+    it("skips title generation when the caller opts out", async () => {
+        mockLookups([openAiCredential]);
+
+        await generateSummaryForRecording(userId, recordingId, {
+            generateTitle: false,
+        });
+
+        expect(applyGeneratedTitle).not.toHaveBeenCalled();
+    });
+
+    it("skips title generation when the recording was deleted mid-summary", async () => {
+        mockLookups([openAiCredential]);
+        (upsertEnhancement as Mock).mockResolvedValueOnce({ committed: false });
+
+        await expect(
+            generateSummaryForRecording(userId, recordingId),
+        ).rejects.toMatchObject({ statusCode: 410 });
+        expect(applyGeneratedTitle).not.toHaveBeenCalled();
     });
 });

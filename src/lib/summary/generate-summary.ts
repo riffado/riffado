@@ -7,6 +7,7 @@ import {
     transcriptions,
     userSettings,
 } from "@/db/schema";
+import { applyGeneratedTitle } from "@/lib/ai/apply-generated-title";
 import { buildChatCompletionParams } from "@/lib/ai/chat-completion-params";
 import { supportsEnhancement } from "@/lib/ai/provider-presets";
 import {
@@ -30,6 +31,12 @@ export interface GenerateSummaryOptions {
     presetId?: string;
     /** Analytics `trigger` property on the `summary_generated` event. */
     trigger?: "manual" | "auto";
+    /**
+     * Regenerate the recording title from the transcript once the summary
+     * is stored (subject to `autoGenerateTitle`). Defaults to true; the
+     * transcription pipeline passes false because it already did so.
+     */
+    generateTitle?: boolean;
 }
 
 export interface GenerateSummaryResult {
@@ -300,6 +307,10 @@ export async function generateSummaryForRecording(
 
     if (!committed) {
         throw new AppError(ErrorCode.NOT_FOUND, "Recording was deleted", 410);
+    }
+
+    if (opts.generateTitle !== false) {
+        await applyGeneratedTitle(userId, recordingId, transcriptText);
     }
 
     await captureServerEvent({
