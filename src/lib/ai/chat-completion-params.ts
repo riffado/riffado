@@ -23,9 +23,11 @@ export function usesMaxCompletionTokens(model: string): boolean {
 }
 
 /**
- * Claude models reached through Anthropic's OpenAI-compatible endpoint
- * reject any `temperature` below 1 with HTTP 400, and think by default,
- * which spends from the same `max_tokens` budget as the answer.
+ * Via Anthropic's OpenAI-compat layer, Claude 4.7+ returns HTTP 400 for
+ * `temperature` below 1 (and `top_p` other than 0.99), so it is omitted.
+ * Claude 5 thinks by default and ignores `reasoning_effort`; thinking tokens
+ * count against `max_tokens`, so the cap is raised to a floor (a ceiling,
+ * not a target) to keep small budgets like titles from returning empty.
  */
 const CLAUDE_MIN_MAX_TOKENS = 16_000;
 

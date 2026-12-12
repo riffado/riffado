@@ -8,7 +8,11 @@ import {
     userSettings,
 } from "@/db/schema";
 import { applyGeneratedTitle } from "@/lib/ai/apply-generated-title";
-import { findPreset, getTranscriptionStyle } from "@/lib/ai/provider-presets";
+import {
+    findPreset,
+    getTranscriptionStyle,
+    supportsTranscription,
+} from "@/lib/ai/provider-presets";
 import { decrypt } from "@/lib/encryption";
 import { decryptText, encryptText } from "@/lib/encryption/fields";
 import { isHostedLockedOut } from "@/lib/entitlements";
@@ -405,6 +409,14 @@ async function transcribeRecordingInner(
             } else {
                 credentials = legacyDefaultCredentials;
             }
+        }
+
+        if (credentials && !supportsTranscription(credentials.provider)) {
+            return {
+                success: false,
+                error: `${credentials.provider} does not support transcription`,
+                errorCode: "NO_TRANSCRIPTION_PROVIDER",
+            };
         }
 
         const runManagedTranscription = async () => {

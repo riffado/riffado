@@ -64,6 +64,7 @@ import {
     isMynahConfigured,
     transcribeViaMynah,
 } from "@/lib/hosted/transcription/mynah";
+import { createUserStorageProvider } from "@/lib/storage/factory";
 import {
     storeBrowserTranscription,
     transcribeRecording,
@@ -218,6 +219,71 @@ describe("Transcription", () => {
             expect(result.success).toBe(false);
             expect(result.errorCode).toBe("NO_TRANSCRIPTION_PROVIDER");
             expect(transcribeViaMynah).not.toHaveBeenCalled();
+        });
+
+        it.each([
+            { label: "explicit providerId", providerId: "anthropic-cred" },
+            { label: "stored pointer", providerId: undefined },
+        ])("rejects a chat-only provider (Anthropic) before touching audio ($label)", async ({
+            providerId,
+        }) => {
+            const rows = (value: unknown[]) => ({
+                from: vi.fn().mockReturnValue({
+                    where: vi.fn().mockReturnValue({
+                        limit: vi.fn().mockResolvedValue(value),
+                    }),
+                }),
+            });
+            const select = db.select as Mock;
+            select
+                .mockReturnValueOnce(
+                    rows([
+                        {
+                            id: mockRecordingId,
+                            filename: "test.mp3",
+                            storagePath: "test.mp3",
+                        },
+                    ]),
+                )
+                .mockReturnValueOnce(rows([]));
+            if (!providerId) select.mockReturnValueOnce(rows([]));
+            select
+                .mockReturnValueOnce(
+                    rows([
+                        {
+                            id: "settings-1",
+                            defaultTranscriptionProviderId: providerId
+                                ? null
+                                : "anthropic-cred",
+                        },
+                    ]),
+                )
+                .mockReturnValueOnce(
+                    rows([
+                        {
+                            id: "anthropic-cred",
+                            provider: "Anthropic",
+                            apiKey: "encrypted-key",
+                            baseUrl: "https://api.anthropic.com/v1",
+                            defaultModel: "claude-haiku-5-5",
+                        },
+                    ]),
+                );
+
+            const result = await transcribeRecording(
+                mockUserId,
+                mockRecordingId,
+                { providerId },
+            );
+
+            expect(result).toMatchObject({
+                success: false,
+                errorCode: "NO_TRANSCRIPTION_PROVIDER",
+                error: "Anthropic does not support transcription",
+            });
+            expect(createUserStorageProvider).not.toHaveBeenCalled();
+            expect(OpenAI).not.toHaveBeenCalled();
+            expect(emitEvent).not.toHaveBeenCalled();
         });
 
         it.each([
