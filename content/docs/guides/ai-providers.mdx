@@ -29,6 +29,11 @@ which API surface the transcription worker should use:
   which returns speaker labels via diarization. OpenAI's
   `gpt-4o-transcribe-diarize` model also returns speaker labels, through
   the regular Whisper-style endpoint.
+- **MiniMax-style** (`/v1/speech_to_text`, multipart upload, bearer
+  auth) — not OpenAI-compatible. MiniMax rejects audio longer than 500
+  seconds, so Riffado re-encodes the recording to MP3 and sends it in
+  parts of 480 seconds, one at a time, then joins the results. If any
+  part fails, the whole transcription fails and nothing is saved.
 
 Pick a preset, paste your API key, choose a default model, save. Repeat
 for additional providers.
@@ -43,9 +48,15 @@ for additional providers.
 | Together AI | `https://api.together.xyz/v1`                | Cost-effective, broad model selection                            |
 | Azure       | `https://<resource>.openai.azure.com/...`    | Enterprise compliance, deployment-scoped URLs                    |
 | ElevenLabs  | `https://api.elevenlabs.io/v1`               | Scribe transcription; speaker labels; auto language detection    |
+| MiniMax     | `https://api.minimax.io/v1`                  | `asr-1.0` transcription; speaker labels; transcription only      |
 | LM Studio   | `http://localhost:1234/v1`                   | Local, 100% offline                                              |
 | Ollama      | `http://localhost:11434/v1`                  | Local, easy model management                                     |
 | Custom      | *(freeform)*                                 | Anything else OpenAI-compatible                                  |
+
+MiniMax keys are tied to the platform they were created on. A key from
+the mainland China platform needs the address changed to
+`https://api.minimaxi.com/v1`; the preset's default is the global
+platform.
 
 LM Studio and Ollama presets default to `http://localhost`. From inside
 a Docker container, `localhost` is the container itself, not the host
@@ -70,7 +81,7 @@ specific reason to use a larger model.
 
 ## Speaker labels
 
-Two providers can return speaker-labelled transcripts, controlled
+Three providers can return speaker-labelled transcripts, controlled
 differently:
 
 - **ElevenLabs Scribe** — diarization is controlled by **Settings →
@@ -88,8 +99,20 @@ differently:
   picking that model as the provider's default (or per-recording)
   model, not by the Speaker labels toggle. The toggle has no effect on
   OpenAI's output either way.
+- **MiniMax** — follows the same **Speaker labels** toggle. Each turn
+  gets a timestamp and a speaker number:
 
-Providers other than these two ignore diarization entirely and return
+  ```
+  [08:05] Speaker 1 · Part 2
+  We can pick this up after the break.
+  ```
+
+  Speakers are numbered separately in each 480-second part, so
+  "Speaker 1" in one part is not necessarily "Speaker 1" in the next;
+  the part number is shown for that reason. The "Expected speakers"
+  hint is not sent to MiniMax.
+
+Providers other than these three ignore diarization entirely and return
 an unlabeled transcript.
 
 Language is auto-detected by default (**Settings → Transcription →

@@ -30,6 +30,7 @@ const PRESET_TILES: Record<string, { mark: string; description: string }> = {
     OpenRouter: { mark: "OR", description: "Many models with one key" },
     "Google Gemini": { mark: "GE", description: "Gemini models" },
     ElevenLabs: { mark: "EL", description: "Scribe. Transcription only" },
+    MiniMax: { mark: "MM", description: "ASR. Transcription only" },
     "LM Studio": { mark: "LM", description: "Nothing leaves your network" },
     Ollama: { mark: "OL", description: "Nothing leaves your network" },
 };
