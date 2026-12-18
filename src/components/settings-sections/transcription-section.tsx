@@ -565,7 +565,7 @@ export function TranscriptionSection({
                             <ToggleRow
                                 id="speaker-diarization"
                                 label="Separate speakers"
-                                description="Labels who is talking (Speaker 1, Speaker 2). ElevenLabs Scribe supports it; other providers ignore it"
+                                description="Labels who is talking (Speaker 1, Speaker 2). ElevenLabs Scribe and MiniMax support it; other providers ignore it"
                                 checked={speakerDiarization}
                                 onCheckedChange={(checked) => {
                                     setSpeakerDiarization(checked);

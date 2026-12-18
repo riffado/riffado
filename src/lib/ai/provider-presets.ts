@@ -1,4 +1,9 @@
-export type TranscriptionStyle = "whisper" | "chat" | "gemini" | "elevenlabs";
+export type TranscriptionStyle =
+    | "whisper"
+    | "chat"
+    | "gemini"
+    | "elevenlabs"
+    | "minimax";
 
 export interface ProviderPreset {
     name: string;
@@ -11,8 +16,8 @@ export interface ProviderPreset {
     /**
      * Whether this provider can be used for AI enhancements (summaries,
      * titles) via `chat.completions`. Defaults to `true` when omitted --
-     * only transcription-only providers (e.g. ElevenLabs Scribe) set this
-     * to `false`.
+     * only transcription-only providers (ElevenLabs Scribe, MiniMax) set
+     * this to `false`.
      */
     supportsEnhancement?: boolean;
 }
@@ -96,6 +101,15 @@ export const PROVIDER_PRESETS: readonly ProviderPreset[] = [
         defaultModel: "scribe_v2",
         transcriptionStyle: "elevenlabs",
         knownTranscriptionModels: ["scribe_v2", "scribe_v1"],
+        supportsEnhancement: false,
+    },
+    {
+        name: "MiniMax",
+        baseUrl: "https://api.minimax.io/v1",
+        placeholder: "Your API key",
+        defaultModel: "asr-1.0",
+        transcriptionStyle: "minimax",
+        knownTranscriptionModels: ["asr-1.0"],
         supportsEnhancement: false,
     },
     {
