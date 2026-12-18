@@ -12,6 +12,7 @@ import { env } from "@/lib/env";
 import { AppError, apiHandler, ErrorCode } from "@/lib/errors";
 import { captureServerEvent } from "@/lib/posthog-server";
 import { validateElevenLabsBaseUrl } from "@/lib/transcription/elevenlabs-transcribe";
+import { validateMiniMaxBaseUrl } from "@/lib/transcription/minimax-transcribe";
 
 // GET - List all AI providers for the user
 export const GET = apiHandler(async (request: Request) => {
@@ -71,6 +72,19 @@ export const POST = apiHandler(async (request: Request) => {
             throw new AppError(
                 ErrorCode.INVALID_INPUT,
                 elevenLabsBaseUrlCheck.message,
+                400,
+                { field: "baseUrl" },
+            );
+        }
+    }
+    if (provider === "MiniMax") {
+        const miniMaxBaseUrlCheck = validateMiniMaxBaseUrl(baseUrl, {
+            isHosted: env.IS_HOSTED,
+        });
+        if (!miniMaxBaseUrlCheck.ok) {
+            throw new AppError(
+                ErrorCode.INVALID_INPUT,
+                miniMaxBaseUrlCheck.message,
                 400,
                 { field: "baseUrl" },
             );

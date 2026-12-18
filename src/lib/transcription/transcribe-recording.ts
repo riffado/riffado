@@ -49,6 +49,7 @@ import {
     parseTranscriptionResponse,
 } from "@/lib/transcription/format";
 import { geminiTranscribe } from "@/lib/transcription/gemini-transcribe";
+import { minimaxTranscribe } from "@/lib/transcription/minimax-transcribe";
 import { createTranscriptionClient } from "@/lib/transcription/openai-client";
 import { transcribeOpenAIDiarized } from "@/lib/transcription/openai-diarized-transcribe";
 import { upsertTranscription } from "@/lib/transcription/persist";
@@ -450,6 +451,8 @@ async function transcribeRecordingInner(
             // - "gemini": Google Gemini native generateContent API (inlineData)
             // - "elevenlabs": ElevenLabs Scribe /v1/speech-to-text (xi-api-key,
             //   diarized words[] response)
+            // - "minimax": MiniMax /v1/speech_to_text, sent in parts of at
+            //   most 480 seconds
             // - "chat": OpenAI-compatible chat completions with input_audio
             //   (OpenRouter today; #122 -- /v1/audio/transcriptions 404s there)
             // - "whisper": OpenAI-compatible /v1/audio/transcriptions
@@ -527,6 +530,20 @@ async function transcribeRecordingInner(
                         audioBuffer,
                         contentType,
                         language: defaultLanguage,
+                        timeoutMs: env.WHISPER_REQUEST_TIMEOUT_MS,
+                    });
+                    transcriptionText = result.text;
+                    detectedLanguage = result.detectedLanguage;
+                } else if (transcriptionStyle === "minimax") {
+                    const result = await minimaxTranscribe({
+                        apiKey,
+                        model,
+                        audioBuffer,
+                        filename: decryptedFilename,
+                        baseUrl: credentials.baseUrl,
+                        isHosted: env.IS_HOSTED,
+                        language: defaultLanguage,
+                        diarize,
                         timeoutMs: env.WHISPER_REQUEST_TIMEOUT_MS,
                     });
                     transcriptionText = result.text;

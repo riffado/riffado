@@ -1,5 +1,6 @@
 import type { OpenAI } from "openai";
 import type { TranscriptionDiarized } from "openai/resources/audio/transcriptions";
+import { formatDiarizedTurns } from "@/lib/transcription/diarized-turns";
 import {
     transcodeToMp3,
     transcodeToMp3Segments,
@@ -58,8 +59,8 @@ export async function transcribeOpenAIDiarized(
         );
         const diarized = response as TranscriptionDiarized;
         formattedTurns.push(
-            ...formatDiarizedResponse(
-                diarized,
+            ...formatDiarizedTurns(
+                diarized.segments ?? [],
                 index,
                 count,
                 index * chunkDuration,
@@ -98,59 +99,4 @@ function buildMp3File(
         buffer.byteLength,
     );
     return new File([view], `${stem}${suffix}.mp3`, { type: "audio/mpeg" });
-}
-
-function formatDiarizedResponse(
-    response: TranscriptionDiarized,
-    partIndex: number,
-    partCount: number,
-    timeOffsetSeconds: number,
-): string[] {
-    const formattedTurns: string[] = [];
-    const speakerNumbers = new Map<string, number>();
-    const turns: Array<{
-        speaker: string;
-        start: number;
-        text: string;
-    }> = [];
-
-    for (const segment of response.segments ?? []) {
-        const previous = turns.at(-1);
-        if (previous?.speaker === segment.speaker) {
-            previous.text = `${previous.text} ${segment.text.trim()}`;
-        } else {
-            turns.push({
-                speaker: segment.speaker,
-                start: segment.start,
-                text: segment.text.trim(),
-            });
-        }
-    }
-
-    for (const turn of turns) {
-        let speakerNumber = speakerNumbers.get(turn.speaker);
-        if (speakerNumber === undefined) {
-            speakerNumber = speakerNumbers.size + 1;
-            speakerNumbers.set(turn.speaker, speakerNumber);
-        }
-        const partLabel = partCount > 1 ? ` · Part ${partIndex + 1}` : "";
-        formattedTurns.push(
-            `[${formatTimestamp(timeOffsetSeconds + turn.start)}] Speaker ${speakerNumber}${partLabel}\n${turn.text}`,
-        );
-    }
-
-    return formattedTurns;
-}
-
-function formatTimestamp(seconds: number): string {
-    const wholeSeconds = Math.max(0, Math.floor(seconds));
-    const hours = Math.floor(wholeSeconds / 3600);
-    const minutes = Math.floor((wholeSeconds % 3600) / 60);
-    const remainingSeconds = wholeSeconds % 60;
-    const minuteText = String(minutes).padStart(2, "0");
-    const secondText = String(remainingSeconds).padStart(2, "0");
-
-    return hours > 0
-        ? `${String(hours).padStart(2, "0")}:${minuteText}:${secondText}`
-        : `${minuteText}:${secondText}`;
 }
