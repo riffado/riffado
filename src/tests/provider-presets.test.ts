@@ -100,6 +100,15 @@ describe("provider-presets", () => {
             expect(preset?.defaultModel).toBe("asr-1.0");
             expect(preset?.baseUrl).toBe("https://api.minimax.io/v1");
         });
+
+        it("is not a local preset and stays visible on hosted", () => {
+            expect(isLocalPreset("MiniMax")).toBe(false);
+            expect(
+                getVisiblePresets({ isHosted: true }).some(
+                    (p) => p.name === "MiniMax",
+                ),
+            ).toBe(true);
+        });
     });
 
     describe("getTranscriptionStyle", () => {

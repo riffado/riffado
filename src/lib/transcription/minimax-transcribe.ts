@@ -7,6 +7,12 @@ import { fetchTranscription } from "@/lib/transcription/fetch";
 import { transcodeToMp3Segments } from "@/lib/transcription/ffmpeg";
 
 const DEFAULT_BASE_URL = "https://api.minimax.io/v1";
+const OFFICIAL_MINIMAX_ORIGINS = [
+    "https://api.minimax.io",
+    "https://api.minimaxi.com",
+] as const;
+/** `base_resp.status_code` values MiniMax documents for a rejected API key. */
+const AUTH_STATUS_CODES: ReadonlySet<number> = new Set([1004, 2049]);
 const MAX_RESPONSE_BYTES = 8 * 1024 * 1024;
 const MAX_TRANSCRIPT_CHARS = 1_000_000;
 const MAX_SEGMENTS = 50_000;
@@ -40,6 +46,9 @@ const SUPPORTED_LANGUAGES: ReadonlySet<string> = new Set([
     "ru",
     "uk",
 ]);
+
+export const MINIMAX_HOSTED_BASE_URL_MESSAGE =
+    "Hosted MiniMax transcription only supports MiniMax's official API (https://api.minimax.io/v1 or https://api.minimaxi.com/v1). Self-host Riffado to use a custom proxy.";
 
 export const MINIMAX_BASE_URL_MESSAGE =
     "MiniMax base URL must be an http(s) URL without credentials.";
@@ -85,6 +94,8 @@ export interface MiniMaxTranscribeArgs {
     filename: string;
     /** Base URL from the stored credential; falls back to the global API. */
     baseUrl?: string | null;
+    /** Hosted deployments only call MiniMax's official API. */
+    isHosted?: boolean;
     /** ISO language code. Sent only when MiniMax supports it; otherwise auto-detect. */
     language?: string;
     /** Request speaker-labelled segments instead of plain text. */
@@ -99,27 +110,63 @@ export interface MiniMaxTranscribeResult {
 }
 
 /**
- * Resolve the `speech_to_text` endpoint under a credential's base URL.
- * Mainland China accounts use `https://api.minimaxi.com/v1`.
+ * Resolve a credential's base URL. Empty input means the global API;
+ * mainland China accounts use `https://api.minimaxi.com/v1`. Self-host
+ * accepts any http(s) URL without credentials, so a proxy works. Hosted
+ * accepts only MiniMax's official origins.
  */
-export function minimaxSpeechToTextUrl(baseUrl?: string | null): string {
-    const trimmed = baseUrl?.trim();
-    if (!trimmed) return `${DEFAULT_BASE_URL}/speech_to_text`;
+export function resolveMiniMaxBaseUrl(
+    input: unknown,
+    { isHosted }: { isHosted: boolean },
+): { ok: true; baseUrl: string } | { ok: false; message: string } {
+    const invalid = {
+        ok: false as const,
+        message: isHosted
+            ? MINIMAX_HOSTED_BASE_URL_MESSAGE
+            : MINIMAX_BASE_URL_MESSAGE,
+    };
+    if (input == null) return { ok: true, baseUrl: DEFAULT_BASE_URL };
+    if (typeof input !== "string") return invalid;
+    const trimmed = input.trim();
+    if (!trimmed) return { ok: true, baseUrl: DEFAULT_BASE_URL };
 
     let url: URL;
     try {
         url = new URL(trimmed);
     } catch {
-        throw new MiniMaxTranscribeError(400, MINIMAX_BASE_URL_MESSAGE);
+        return invalid;
     }
     if (
         (url.protocol !== "https:" && url.protocol !== "http:") ||
         url.username !== "" ||
         url.password !== ""
     ) {
-        throw new MiniMaxTranscribeError(400, MINIMAX_BASE_URL_MESSAGE);
+        return invalid;
     }
-    return `${url.origin}${url.pathname.replace(/\/+$/, "")}/speech_to_text`;
+    const pathname = url.pathname.replace(/\/+$/, "");
+    if (
+        isHosted &&
+        !(
+            (OFFICIAL_MINIMAX_ORIGINS as readonly string[]).includes(
+                url.origin,
+            ) &&
+            pathname === "/v1" &&
+            url.search === "" &&
+            url.hash === ""
+        )
+    ) {
+        return invalid;
+    }
+    return { ok: true, baseUrl: `${url.origin}${pathname}` };
+}
+
+/** Check a MiniMax credential's base URL before it is stored. */
+export function validateMiniMaxBaseUrl(
+    input: unknown,
+    { isHosted }: { isHosted: boolean },
+): { ok: true } | { ok: false; message: string } {
+    const resolved = resolveMiniMaxBaseUrl(input, { isHosted });
+    return resolved.ok ? { ok: true } : resolved;
 }
 
 function supportedLanguage(language: string | undefined): string | undefined {
@@ -257,6 +304,12 @@ async function postSpeechToText(args: {
 
     const baseResp = parsed.data.base_resp;
     if (baseResp && baseResp.status_code !== 0) {
+        if (AUTH_STATUS_CODES.has(baseResp.status_code)) {
+            throw new MiniMaxTranscribeError(
+                401,
+                "MiniMax rejected the API key.",
+            );
+        }
         const detail = (baseResp.status_msg ?? "")
             .trim()
             .slice(0, MAX_ERROR_DETAIL_CHARS);
@@ -265,7 +318,21 @@ async function postSpeechToText(args: {
             `MiniMax reported error ${baseResp.status_code} while transcribing${detail ? `: ${detail}` : "."}`,
         );
     }
+    if (parsed.data.text == null && parsed.data.segments == null) {
+        throw new MiniMaxTranscribeError(
+            502,
+            "MiniMax returned an invalid transcription response.",
+        );
+    }
     return parsed.data;
+}
+
+function plainText(response: MiniMaxResponse): string {
+    if (response.text != null) return response.text.trim();
+    return (response.segments ?? [])
+        .map((segment) => segment.text.trim())
+        .filter(Boolean)
+        .join(" ");
 }
 
 function speakerSegments(response: MiniMaxResponse): DiarizedSegment[] | null {
@@ -274,6 +341,7 @@ function speakerSegments(response: MiniMaxResponse): DiarizedSegment[] | null {
     const labelled: DiarizedSegment[] = [];
     for (const segment of segments) {
         if (!segment.speaker) return null;
+        if (!segment.text.trim()) continue;
         labelled.push({
             speaker: segment.speaker,
             start: segment.start,
@@ -302,7 +370,13 @@ export async function minimaxTranscribe(
             "Invalid MiniMax transcription model.",
         );
     }
-    const url = minimaxSpeechToTextUrl(args.baseUrl);
+    const resolved = resolveMiniMaxBaseUrl(args.baseUrl, {
+        isHosted: args.isHosted ?? false,
+    });
+    if (!resolved.ok) {
+        throw new MiniMaxTranscribeError(400, resolved.message);
+    }
+    const url = `${resolved.baseUrl}/speech_to_text`;
     const language = supportedLanguage(args.language);
 
     const parts: string[] = [];
@@ -337,7 +411,7 @@ export async function minimaxTranscribe(
             );
             continue;
         }
-        const text = (response.text ?? "").trim();
+        const text = plainText(response);
         if (text) parts.push(text);
     }
 

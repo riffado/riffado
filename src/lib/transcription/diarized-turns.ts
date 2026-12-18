@@ -7,10 +7,10 @@ export interface DiarizedSegment {
 
 /**
  * Merge consecutive segments from the same speaker into turns and render
- * each as a `[mm:ss] Speaker N` heading over its text. Speakers are numbered
- * by first appearance within `segments`. When the recording was split into
- * more than one part those numbers only hold inside a part, so every heading
- * also names its part.
+ * each as a `[mm:ss] Speaker N` heading over its text (`[hh:mm:ss]` from one
+ * hour on). Speakers are numbered by first appearance within `segments`.
+ * When the recording was split into more than one part those numbers only
+ * hold inside a part, so every heading also names its part.
  */
 export function formatDiarizedTurns(
     segments: readonly DiarizedSegment[],

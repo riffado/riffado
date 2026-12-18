@@ -541,6 +541,7 @@ async function transcribeRecordingInner(
                         audioBuffer,
                         filename: decryptedFilename,
                         baseUrl: credentials.baseUrl,
+                        isHosted: env.IS_HOSTED,
                         language: defaultLanguage,
                         diarize,
                         timeoutMs: env.WHISPER_REQUEST_TIMEOUT_MS,
