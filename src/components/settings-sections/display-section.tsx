@@ -65,6 +65,7 @@ export function DisplaySection() {
     const { theme = "system", setTheme } = useNextTheme();
     useSavedTheme(savedTheme);
     const saveTimeoutRef = useRef<NodeJS.Timeout | undefined>(undefined);
+    const pendingSaveRef = useRef<(() => void) | undefined>(undefined);
 
     useEffect(() => {
         const fetchSettings = async () => {
@@ -90,9 +91,8 @@ export function DisplaySection() {
 
     useEffect(() => {
         return () => {
-            if (saveTimeoutRef.current) {
-                clearTimeout(saveTimeoutRef.current);
-            }
+            clearTimeout(saveTimeoutRef.current);
+            pendingSaveRef.current?.();
         };
     }, []);
 
@@ -121,10 +121,6 @@ export function DisplaySection() {
         if (updates.theme !== undefined) {
             previousValues.theme = theme;
             setTheme(updates.theme);
-        }
-
-        if (saveTimeoutRef.current) {
-            clearTimeout(saveTimeoutRef.current);
         }
 
         const performSave = async () => {
@@ -161,7 +157,12 @@ export function DisplaySection() {
         };
 
         if (debounceMs) {
-            saveTimeoutRef.current = setTimeout(performSave, debounceMs);
+            clearTimeout(saveTimeoutRef.current);
+            pendingSaveRef.current = performSave;
+            saveTimeoutRef.current = setTimeout(() => {
+                pendingSaveRef.current = undefined;
+                performSave();
+            }, debounceMs);
         } else {
             performSave();
         }

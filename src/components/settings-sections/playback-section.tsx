@@ -38,6 +38,7 @@ export function PlaybackSection() {
         "waveform",
     );
     const saveTimeoutRef = useRef<NodeJS.Timeout | undefined>(undefined);
+    const pendingSaveRef = useRef<(() => void) | undefined>(undefined);
 
     useEffect(() => {
         const fetchSettings = async () => {
@@ -65,9 +66,8 @@ export function PlaybackSection() {
 
     useEffect(() => {
         return () => {
-            if (saveTimeoutRef.current) {
-                clearTimeout(saveTimeoutRef.current);
-            }
+            clearTimeout(saveTimeoutRef.current);
+            pendingSaveRef.current?.();
         };
     }, []);
 
@@ -96,10 +96,6 @@ export function PlaybackSection() {
         if (updates.playerScrubber !== undefined) {
             previousValues.playerScrubber = playerScrubber;
             setPlayerScrubber(updates.playerScrubber);
-        }
-
-        if (saveTimeoutRef.current) {
-            clearTimeout(saveTimeoutRef.current);
         }
 
         const performSave = async () => {
@@ -137,7 +133,12 @@ export function PlaybackSection() {
         };
 
         if (debounceMs) {
-            saveTimeoutRef.current = setTimeout(performSave, debounceMs);
+            clearTimeout(saveTimeoutRef.current);
+            pendingSaveRef.current = performSave;
+            saveTimeoutRef.current = setTimeout(() => {
+                pendingSaveRef.current = undefined;
+                performSave();
+            }, debounceMs);
         } else {
             performSave();
         }
