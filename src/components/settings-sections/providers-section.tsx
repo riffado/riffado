@@ -13,6 +13,7 @@ import {
     providerSummaryLine,
     saveDefaultSummaries,
 } from "@/components/settings/provider-actions";
+import { providerRemovalCopy } from "@/components/settings/provider-form";
 import { SettingsGroup } from "@/components/settings/section-header";
 import { SettingsCard } from "@/components/settings/settings-card";
 import { Button } from "@/components/ui/button";
@@ -120,19 +121,18 @@ export function ProvidersSection({
         })();
     };
 
-    const handleDelete = (id: string) => {
+    const handleDelete = (provider: Provider) => {
         void confirm({
-            title: "Delete this provider?",
-            description:
-                "Its API key will be removed from this account. Recordings transcribed or summarized through it keep their data, but you'll need to re-add the provider to use it again.",
+            title: `Delete ${provider.provider}?`,
+            description: `Its saved key is removed from Riffado. ${providerRemovalCopy(provider, providers ?? [])}`,
             confirmLabel: "Delete",
             pendingLabel: "Deleting…",
             destructive: true,
             onConfirm: async () => {
-                setDeletingId(id);
+                setDeletingId(provider.id);
                 try {
                     const response = await fetch(
-                        `/api/settings/ai/providers/${id}`,
+                        `/api/settings/ai/providers/${provider.id}`,
                         { method: "DELETE" },
                     );
                     if (!response.ok) {
@@ -245,7 +245,7 @@ export function ProvidersSection({
                                                 variant="ghost"
                                                 size="icon-compact"
                                                 onClick={() =>
-                                                    handleDelete(provider.id)
+                                                    handleDelete(provider)
                                                 }
                                                 disabled={
                                                     deletingId === provider.id

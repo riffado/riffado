@@ -467,6 +467,19 @@ describe("settings that can't do anything yet", () => {
         ).toBeNull();
     });
 
+    it("says what stops working before deleting a provider", async () => {
+        renderSettingsWith(SUMMARY_PROVIDERS, "#ai");
+        fireEvent.click(
+            await screen.findByRole("button", { name: "Delete OpenAI" }),
+        );
+        const dialog = await screen.findByRole("alertdialog", {
+            name: "Delete OpenAI?",
+        });
+        expect(dialog.textContent).toContain(
+            "new recordings won't be transcribed or summarized until you choose another one",
+        );
+    });
+
     it("drops the Automatic group from Export & backup", async () => {
         renderSettings({ hash: "#export" });
         expect(
