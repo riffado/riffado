@@ -61,6 +61,7 @@ export function DisplaySection() {
     const [recordingListSortOrder, setRecordingListSortOrder] =
         useState("newest");
     const [itemsPerPage, setItemsPerPage] = useState(50);
+    const [itemsPerPageDraft, setItemsPerPageDraft] = useState<string>();
     const [savedTheme, setSavedTheme] = useState<Theme>();
     const { theme = "system", setTheme } = useNextTheme();
     useSavedTheme(savedTheme);
@@ -263,8 +264,9 @@ export function DisplaySection() {
                                 type="number"
                                 min={10}
                                 max={100}
-                                value={itemsPerPage}
+                                value={itemsPerPageDraft ?? itemsPerPage}
                                 onChange={(e) => {
+                                    setItemsPerPageDraft(e.target.value);
                                     const value = parseInt(e.target.value, 10);
                                     if (
                                         !Number.isNaN(value) &&
@@ -278,6 +280,7 @@ export function DisplaySection() {
                                         );
                                     }
                                 }}
+                                onBlur={() => setItemsPerPageDraft(undefined)}
                                 className="squircle h-9.5 w-24 rounded-[var(--radius-control)] border-border text-right tabular-nums"
                             />
                         }
