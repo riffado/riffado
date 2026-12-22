@@ -1,4 +1,4 @@
-import { PassThrough, type Readable } from "node:stream";
+import { PassThrough, type Readable, Transform } from "node:stream";
 import { ZipArchive } from "archiver";
 import { and, eq, isNull } from "drizzle-orm";
 import { db } from "@/db";
@@ -113,13 +113,17 @@ export async function buildAndUploadExportArchive(input: {
     );
 
     const archive = new ZipArchive({ zlib: { level: 6 } });
-    const passthrough = new PassThrough();
     // Count bytes as they flow through rather than re-reading the
-    // finished archive back out of storage just to learn its size.
+    // finished archive back out of storage just to learn its size. A
+    // `data` listener would start the stream before the upload reads it
+    // and lose the archive's first bytes.
     let fileSize = 0;
-    passthrough.on("data", (chunk: Buffer) => {
-        fileSize += chunk.length;
-        onProgress?.();
+    const passthrough = new Transform({
+        transform(chunk: Buffer, _encoding, callback) {
+            fileSize += chunk.length;
+            onProgress?.();
+            callback(null, chunk);
+        },
     });
     archive.pipe(passthrough);
 
