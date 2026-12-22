@@ -100,3 +100,48 @@ describe("GET /api/export (regression: summary decryption)", () => {
         expect(JSON.stringify(body)).not.toContain("enc:");
     });
 });
+
+describe("GET /api/export (regression: subtitle cue times)", () => {
+    const transcribed = (id: string, duration: number) => ({
+        id,
+        userId: "user-1",
+        filename: `enc:${id}`,
+        duration,
+        startTime: new Date("2026-05-06T09:15:00.000Z"),
+        filesize: 100,
+        deletedAt: null,
+    });
+
+    async function exportAs(format: string): Promise<string> {
+        queueSelect([]);
+        queueSelect([
+            transcribed("rec-1", 60_000),
+            transcribed("rec-2", 25 * 3_600_000 + 61_234),
+        ]);
+        queueSelect([
+            { recordingId: "rec-1", text: "enc:hello" },
+            { recordingId: "rec-2", text: "enc:long one" },
+        ]);
+        queueSelect([]);
+        const response = await GET(
+            new Request(`https://app.example.com/api/export?format=${format}`),
+        );
+        expect(response.status).toBe(200);
+        return response.text();
+    }
+
+    it("starts every SRT cue at zero, not at the time of day it was recorded", async () => {
+        expect(await exportAs("srt")).toBe(
+            "1\n00:00:00,000 --> 00:01:00,000\nhello\n\n" +
+                "2\n00:00:00,000 --> 25:01:01,234\nlong one\n\n",
+        );
+    });
+
+    it("starts every VTT cue at zero, not at the time of day it was recorded", async () => {
+        expect(await exportAs("vtt")).toBe(
+            "WEBVTT\n\n" +
+                "00:00:00.000 --> 00:01:00.000\nhello\n\n" +
+                "00:00:00.000 --> 25:01:01.234\nlong one\n\n",
+        );
+    });
+});
