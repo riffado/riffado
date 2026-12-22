@@ -10,6 +10,7 @@ import {
 import { requireApiSession } from "@/lib/auth-server";
 import { decryptJsonField, decryptText } from "@/lib/encryption/fields";
 import { AppError, apiHandler, ErrorCode } from "@/lib/errors";
+import { resolveExportFormat } from "@/lib/export/formats";
 import { captureServerEvent } from "@/lib/posthog-server";
 
 // GET - Export recordings in specified format
@@ -30,7 +31,8 @@ export const GET = apiHandler(async (request: Request) => {
         .where(eq(userSettings.userId, session.user.id))
         .limit(1);
 
-    const exportFormat = formatParam || settings?.defaultExportFormat || "json";
+    const exportFormat =
+        formatParam || resolveExportFormat(settings?.defaultExportFormat);
 
     // Get all recordings for user
     const userRecordings = await db

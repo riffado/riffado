@@ -9,6 +9,7 @@ import {
 import { requireApiSession } from "@/lib/auth-server";
 import { decryptJsonField, encryptJsonField } from "@/lib/encryption/fields";
 import { AppError, apiHandler, ErrorCode } from "@/lib/errors";
+import { EXPORT_FORMATS } from "@/lib/export/formats";
 
 // Enum allowlists. DB columns are `varchar`, not pg enums, so validation
 // must happen here.
@@ -19,7 +20,7 @@ const ENUM_FIELDS = {
     dateTimeFormat: ["relative", "absolute", "iso"],
     recordingListSortOrder: ["newest", "oldest", "name"],
     transcriptionQuality: ["fast", "balanced", "accurate"],
-    defaultExportFormat: ["json", "csv", "zip"],
+    defaultExportFormat: EXPORT_FORMATS,
     transcriptMode: ["plaud_only", "keep_both"],
     preferredTranscriptSource: ["plaud", "riffado"],
 } as const satisfies Record<string, readonly string[]>;
