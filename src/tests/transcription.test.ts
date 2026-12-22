@@ -62,6 +62,7 @@ vi.mock("@/lib/plaud/client-factory", () => ({
     createPlaudClient: vi.fn(),
 }));
 
+import { PgDialect } from "drizzle-orm/pg-core";
 import { OpenAI } from "openai";
 import { db } from "@/db";
 import { recordings } from "@/db/schema";
@@ -514,6 +515,15 @@ describe("Transcription", () => {
             stillActive: { deletedAt: Date | null } | null;
             existingTranscription: { id: string } | null;
         }) {
+            const existingWhere = vi.fn().mockReturnValue({
+                limit: vi
+                    .fn()
+                    .mockResolvedValue(
+                        opts.existingTranscription
+                            ? [opts.existingTranscription]
+                            : [],
+                    ),
+            });
             const txInsertValues = vi.fn().mockResolvedValue(undefined);
             const txInsert = vi
                 .fn()
@@ -543,17 +553,7 @@ describe("Transcription", () => {
                         }),
                     })
                     .mockReturnValueOnce({
-                        from: vi.fn().mockReturnValue({
-                            where: vi.fn().mockReturnValue({
-                                limit: vi
-                                    .fn()
-                                    .mockResolvedValue(
-                                        opts.existingTranscription
-                                            ? [opts.existingTranscription]
-                                            : [],
-                                    ),
-                            }),
-                        }),
+                        from: vi.fn().mockReturnValue({ where: existingWhere }),
                     }),
                 insert: txInsert,
                 update: txUpdate,
@@ -565,7 +565,14 @@ describe("Transcription", () => {
                     ) => Promise<unknown> | unknown,
                 ) => callback(tx),
             );
-            return { tx, txInsert, txInsertValues, txUpdate, txUpdateSet };
+            return {
+                tx,
+                txInsert,
+                txInsertValues,
+                txUpdate,
+                txUpdateSet,
+                existingWhere,
+            };
         }
 
         it("returns HOSTED_LOCKED_OUT (not TRANSCRIPTION_FAILED) when the account is lapsed", async () => {
@@ -682,6 +689,35 @@ describe("Transcription", () => {
                 mockUserId,
                 mockRecordingId,
             );
+        });
+
+        it("only looks for the user's own transcript, so an imported Plaud one is kept", async () => {
+            mockOwnershipLookup([{ id: mockRecordingId, deletedAt: null }]);
+            const harness = makeTxMock({
+                stillActive: { deletedAt: null },
+                existingTranscription: null,
+            });
+
+            await storeBrowserTranscription({
+                userId: mockUserId,
+                recordingId: mockRecordingId,
+                text: "browser transcript",
+                detectedLanguage: "en",
+                model: "whisper-base",
+            });
+
+            const lookup = new PgDialect().sqlToQuery(
+                harness.existingWhere.mock.calls[0][0],
+            );
+            expect(lookup.sql).toContain('"transcriptions"."source" = ');
+            expect(lookup.params).toEqual([
+                mockRecordingId,
+                mockUserId,
+                "riffado",
+            ]);
+            expect(harness.txInsertValues.mock.calls[0][0]).toMatchObject({
+                source: "riffado",
+            });
         });
     });
 });
