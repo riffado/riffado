@@ -1,5 +1,6 @@
 "use client";
 
+import { useTheme as useNextTheme } from "next-themes";
 import { useEffect, useRef, useState } from "react";
 import { SettingsGroup } from "@/components/settings/section-header";
 import { SettingsSelectTrigger } from "@/components/settings/settings-select";
@@ -16,6 +17,7 @@ import {
     SelectValue,
 } from "@/components/ui/select";
 import { useSettings } from "@/hooks/use-settings";
+import { type Theme, useSavedTheme } from "@/hooks/use-theme";
 import { toast } from "@/lib/toast";
 
 const dateTimeFormatOptions = [
@@ -59,7 +61,9 @@ export function DisplaySection() {
     const [recordingListSortOrder, setRecordingListSortOrder] =
         useState("newest");
     const [itemsPerPage, setItemsPerPage] = useState(50);
-    const [theme, setTheme] = useState("system");
+    const [savedTheme, setSavedTheme] = useState<Theme>();
+    const { theme = "system", setTheme } = useNextTheme();
+    useSavedTheme(savedTheme);
     const saveTimeoutRef = useRef<NodeJS.Timeout | undefined>(undefined);
 
     useEffect(() => {
@@ -73,7 +77,7 @@ export function DisplaySection() {
                         data.recordingListSortOrder ?? "newest",
                     );
                     setItemsPerPage(data.itemsPerPage ?? 50);
-                    setTheme(data.theme ?? "system");
+                    setSavedTheme(data.theme ?? "system");
                 }
             } catch (error) {
                 console.error("Failed to fetch settings:", error);
@@ -284,7 +288,6 @@ export function DisplaySection() {
                             <Select
                                 value={theme}
                                 onValueChange={(value) => {
-                                    setTheme(value);
                                     handleDisplaySettingChange({
                                         theme: value,
                                     });
