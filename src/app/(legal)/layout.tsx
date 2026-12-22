@@ -4,6 +4,10 @@ import { LogoWordmark } from "@/components/icons/logo";
 import { LandingFooter } from "@/components/landing-footer";
 import { env } from "@/lib/env";
 
+// Read `env.IS_HOSTED` per request. Prerendered, the build's own value
+// (unset) would bake in the 404 below for the hosted service too.
+export const dynamic = "force-dynamic";
+
 /**
  * Layout for the legal route group (`/privacy`, `/terms`). Deliberately
  * separate from `(app)` -- legal pages are linked from the public
