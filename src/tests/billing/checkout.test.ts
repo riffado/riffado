@@ -293,6 +293,7 @@ describe("startSubscriptionCheckout", () => {
         stripeMock.checkout.sessions.create.mockResolvedValue({
             url: "https://checkout.stripe.com/x",
             id: "cs_1",
+            created: 200,
         });
     });
 
@@ -331,7 +332,10 @@ describe("startSubscriptionCheckout", () => {
                 priceId: "price_usd",
             });
             stripeMock.checkout.sessions.list.mockResolvedValue({
-                data: [{ id: "cs_1" }, { id: "cs_other_tab" }],
+                data: [
+                    { id: "cs_1", created: 200 },
+                    { id: "cs_other_tab", created: 100 },
+                ],
             });
         });
 
@@ -407,6 +411,62 @@ describe("startSubscriptionCheckout", () => {
                 "cs_1",
             );
         });
+    });
+
+    it.each([
+        ["a second apart", [100, 101]],
+        ["in the same second", [100, 100]],
+    ])("leaves exactly one of two submits open when created %s", async (_, created) => {
+        pricingMock.resolvePrice.mockReturnValue({
+            currency: "usd",
+            priceId: "price_usd",
+        });
+        const sessions = new Map<string, { status: string; created: number }>();
+        let bothCreated = () => {};
+        const barrier = new Promise<void>((resolve) => {
+            bothCreated = resolve;
+        });
+        stripeMock.checkout.sessions.create.mockImplementation(async () => {
+            const id = `cs_${sessions.size}`;
+            const session = { status: "open", created: created[sessions.size] };
+            sessions.set(id, session);
+            if (sessions.size === 2) bothCreated();
+            await barrier;
+            return { id, url: `https://checkout.stripe.com/${id}`, ...session };
+        });
+        stripeMock.checkout.sessions.list.mockImplementation(async () => ({
+            data: [...sessions]
+                .filter(([, { status }]) => status === "open")
+                .map(([id, session]) => ({ id, ...session })),
+        }));
+        stripeMock.checkout.sessions.expire.mockImplementation(
+            async (id: string) => {
+                const session = sessions.get(id);
+                if (session?.status !== "open") throw new Error("not open");
+                session.status = "expired";
+            },
+        );
+        stripeMock.checkout.sessions.retrieve.mockImplementation(
+            async (id: string) => ({ id, ...sessions.get(id) }),
+        );
+
+        const results = await Promise.allSettled([
+            startSubscriptionCheckout({ ...baseInput, interval: "month" }),
+            startSubscriptionCheckout({ ...baseInput, interval: "year" }),
+        ]);
+
+        const open = [...sessions]
+            .filter(([, { status }]) => status === "open")
+            .map(([id]) => id);
+        expect(open).toEqual(["cs_1"]);
+        expect(
+            results.flatMap((result) =>
+                result.status === "fulfilled" ? [result.value.sessionId] : [],
+            ),
+        ).toEqual(open);
+        expect(
+            results.find((result) => result.status === "rejected"),
+        ).toMatchObject({ reason: { code: "checkout_in_progress" } });
     });
 
     it("doesn't ask Stripe about a customer it has never seen", async () => {

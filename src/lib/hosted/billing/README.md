@@ -31,9 +31,8 @@ Pro-granting status defensively, but in practice a live subscription means paid.
    user submits: two tabs, or monthly then annual, create two Sessions, and
    both could be paid. So after creating a Session, `startSubscriptionCheckout`
    expires the customer's other open ones and checks Stripe again for a live
-   subscription. Two submits at the same instant can expire each other; the user
-   then sees Stripe's "expired" page and starts again, which is safer than two
-   subscriptions.
+   subscription. Of two submits at the same instant, the one with the newest
+   Session wins and the other gets a "checkout already in progress" error.
 2. **Webhook inbox** — `stripe_webhook_events(event_id)` stores every verified
    Stripe event as `pending` before the route acknowledges it. A worker claims
    rows as `processing`, then marks them `completed` or retries failures with

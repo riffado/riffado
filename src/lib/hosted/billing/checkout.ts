@@ -171,10 +171,11 @@ export async function startSubscriptionCheckout(
             if (!error.existingCheckoutUrl) {
                 throw error;
             }
-            await expireOtherOpenCheckouts(
+            const others = await listOtherOpenCheckouts(
                 input.userId,
                 error.existingSessionId,
             );
+            for (const { id } of others) await expireCheckout(id);
             return {
                 checkoutUrl: error.existingCheckoutUrl,
                 sessionId: error.existingSessionId,
@@ -260,10 +261,10 @@ export async function startSubscriptionCheckout(
     }
 
     try {
-        await expireOtherOpenCheckouts(input.userId, session.id);
+        await supersedeOpenCheckouts(input.userId, session);
         await refuseIfSubscribed(input.userId);
     } catch (error) {
-        await stripe.checkout.sessions.expire(session.id);
+        await expireCheckout(session.id);
         if (reservation) {
             await releaseFoundingMemberReservation({
                 reservationId: reservation.id,
@@ -304,31 +305,55 @@ export async function syncPaidSubscription(userId: string): Promise<boolean> {
 /**
  * Every open Checkout Session can be paid, so a user with two of them (two
  * tabs, or monthly then annual) could end up with two subscriptions. Must
- * run after the session to keep exists: whichever request comes last then
- * sees, and closes, all the others.
+ * run after `session` is created: whichever request comes last then sees
+ * all the others. The newest session wins and an older one's request backs
+ * out, so two simultaneous submits can't close each other.
  */
-async function expireOtherOpenCheckouts(
+async function supersedeOpenCheckouts(
     userId: string,
-    keepSessionId: string,
+    session: Stripe.Checkout.Session,
 ): Promise<void> {
-    const customer = await getBillingCustomerByUserId(userId);
-    if (!customer) return;
+    const others = await listOtherOpenCheckouts(userId, session.id);
+    if (others.some((other) => isNewerCheckout(other, session))) {
+        throw new CheckoutPreconditionError(
+            "A checkout for this account is already in progress",
+            "checkout_in_progress",
+        );
+    }
+    for (const { id } of others) await expireCheckout(id);
+}
 
-    const { sessions } = getStripe().checkout;
-    const { data } = await sessions.list({
+async function listOtherOpenCheckouts(
+    userId: string,
+    sessionId: string,
+): Promise<Stripe.Checkout.Session[]> {
+    const customer = await getBillingCustomerByUserId(userId);
+    if (!customer) return [];
+
+    const { data } = await getStripe().checkout.sessions.list({
         customer: customer.stripeCustomerId,
         status: "open",
         limit: 100,
     });
-    for (const { id } of data) {
-        if (id === keepSessionId) continue;
-        try {
-            await sessions.expire(id);
-        } catch (error) {
-            // Paid or expired since the list was read: nothing left to close.
-            const { status } = await sessions.retrieve(id);
-            if (status === "open") throw error;
-        }
+    return data.filter(({ id }) => id !== sessionId);
+}
+
+/** Stripe's `created` is in whole seconds, so the id breaks ties. */
+function isNewerCheckout(
+    a: Stripe.Checkout.Session,
+    b: Stripe.Checkout.Session,
+): boolean {
+    return a.created === b.created ? a.id > b.id : a.created > b.created;
+}
+
+/** Close a Checkout Session. One already paid or expired is left as it is. */
+async function expireCheckout(sessionId: string): Promise<void> {
+    const { sessions } = getStripe().checkout;
+    try {
+        await sessions.expire(sessionId);
+    } catch (error) {
+        const { status } = await sessions.retrieve(sessionId);
+        if (status === "open") throw error;
     }
 }
 
