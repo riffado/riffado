@@ -10,7 +10,11 @@ import {
     upsertBillingCustomer,
 } from "@/db/queries/billing";
 import { env } from "@/lib/env";
-import { mirrorCheckoutSession, mirrorStripeSubscription } from "./mirror";
+import {
+    mirrorCheckoutSession,
+    mirrorStripeSubscription,
+    mirrorSubscriptionById,
+} from "./mirror";
 import {
     type BillingCurrency,
     type BillingInterval,
@@ -156,6 +160,7 @@ export async function startSubscriptionCheckout(
             "already_subscribed",
         );
     }
+    await refuseIfPaidButNotMirrored(input.userId);
 
     const interval = input.interval ?? "month";
     let price: ReturnType<typeof resolvePrice>;
@@ -262,6 +267,28 @@ export async function startSubscriptionCheckout(
         throw new Error("Stripe did not return a Checkout Session URL");
     }
     return { checkoutUrl: session.url, sessionId: session.id };
+}
+
+/**
+ * The webhook inbox is drained every few minutes, so a customer who just
+ * paid can come back before the subscription exists locally. Ask Stripe
+ * before selling them a second one, and mirror what it reports.
+ */
+async function refuseIfPaidButNotMirrored(userId: string): Promise<void> {
+    const customer = await getBillingCustomerByUserId(userId);
+    if (!customer) return;
+
+    const { data } = await getStripe().subscriptions.list({
+        customer: customer.stripeCustomerId,
+    });
+    const live = data.find((sub) => isLiveStatus(sub.status));
+    if (!live) return;
+
+    await mirrorSubscriptionById(live.id);
+    throw new CheckoutPreconditionError(
+        "User already has a live subscription",
+        "already_subscribed",
+    );
 }
 
 /**

@@ -21,7 +21,11 @@ const { queriesMock, stripeMock, pricingMock, mirrorMock, vatMock, envMock } =
                 },
             },
             customers: { create: vi.fn() },
-            subscriptions: { retrieve: vi.fn(), cancel: vi.fn() },
+            subscriptions: {
+                retrieve: vi.fn(),
+                cancel: vi.fn(),
+                list: vi.fn(),
+            },
             billingPortal: { sessions: { create: vi.fn() } },
         },
         pricingMock: {
@@ -33,6 +37,7 @@ const { queriesMock, stripeMock, pricingMock, mirrorMock, vatMock, envMock } =
         },
         mirrorMock: {
             mirrorStripeSubscription: vi.fn(),
+            mirrorSubscriptionById: vi.fn(),
             mirrorCheckoutSession: vi.fn(),
         },
         vatMock: { prepareCustomerTaxIdentity: vi.fn() },
@@ -237,10 +242,53 @@ describe("startSubscriptionCheckout", () => {
         queriesMock.getBillingCustomerByUserId.mockResolvedValue({
             stripeCustomerId: "cus_1",
         });
+        stripeMock.subscriptions.list.mockResolvedValue({ data: [] });
         stripeMock.checkout.sessions.create.mockResolvedValue({
             url: "https://checkout.stripe.com/x",
             id: "cs_1",
         });
+    });
+
+    it.each([
+        "year",
+        "month",
+    ] as const)("refuses a second %sly subscription when the first is paid but not mirrored yet", async (interval) => {
+        pricingMock.resolvePrice.mockReturnValue({
+            currency: "usd",
+            priceId: "price_usd",
+        });
+        stripeMock.subscriptions.list.mockResolvedValue({
+            data: [
+                { id: "sub_abandoned", status: "incomplete" },
+                { id: "sub_paid", status: "active" },
+            ],
+        });
+
+        await expect(
+            startSubscriptionCheckout({ ...baseInput, interval }),
+        ).rejects.toMatchObject({ code: "already_subscribed" });
+
+        expect(stripeMock.subscriptions.list).toHaveBeenCalledWith({
+            customer: "cus_1",
+        });
+        expect(mirrorMock.mirrorSubscriptionById).toHaveBeenCalledWith(
+            "sub_paid",
+        );
+        expect(stripeMock.checkout.sessions.create).not.toHaveBeenCalled();
+    });
+
+    it("doesn't ask Stripe about a customer it has never seen", async () => {
+        queriesMock.getBillingCustomerByUserId.mockResolvedValue(null);
+        stripeMock.customers.create.mockResolvedValue({ id: "cus_new" });
+        pricingMock.resolvePrice.mockReturnValue({
+            currency: "usd",
+            priceId: "price_usd",
+        });
+
+        await startSubscriptionCheckout({ ...baseInput, interval: "year" });
+
+        expect(stripeMock.subscriptions.list).not.toHaveBeenCalled();
+        expect(stripeMock.checkout.sessions.create).toHaveBeenCalled();
     });
 
     it("defaults Checkout to the monthly interval", async () => {
