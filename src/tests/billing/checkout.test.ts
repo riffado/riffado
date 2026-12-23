@@ -17,6 +17,7 @@ const { queriesMock, stripeMock, pricingMock, mirrorMock, vatMock, envMock } =
                 sessions: {
                     create: vi.fn(),
                     expire: vi.fn(),
+                    list: vi.fn(),
                     retrieve: vi.fn(),
                 },
             },
@@ -287,6 +288,8 @@ describe("startSubscriptionCheckout", () => {
             stripeCustomerId: "cus_1",
         });
         stripeMock.subscriptions.list.mockResolvedValue({ data: [] });
+        stripeMock.checkout.sessions.list.mockResolvedValue({ data: [] });
+        stripeMock.checkout.sessions.expire.mockResolvedValue({});
         stripeMock.checkout.sessions.create.mockResolvedValue({
             url: "https://checkout.stripe.com/x",
             id: "cs_1",
@@ -319,6 +322,91 @@ describe("startSubscriptionCheckout", () => {
             "sub_paid",
         );
         expect(stripeMock.checkout.sessions.create).not.toHaveBeenCalled();
+    });
+
+    describe("when another Checkout is still open", () => {
+        beforeEach(() => {
+            pricingMock.resolvePrice.mockReturnValue({
+                currency: "usd",
+                priceId: "price_usd",
+            });
+            stripeMock.checkout.sessions.list.mockResolvedValue({
+                data: [{ id: "cs_1" }, { id: "cs_other_tab" }],
+            });
+        });
+
+        it.each([
+            "year",
+            "month",
+        ] as const)("closes it, keeping the new %sly one", async (interval) => {
+            const result = await startSubscriptionCheckout({
+                ...baseInput,
+                interval,
+            });
+
+            expect(result.sessionId).toBe("cs_1");
+            expect(stripeMock.checkout.sessions.list).toHaveBeenCalledWith(
+                expect.objectContaining({ customer: "cus_1", status: "open" }),
+            );
+            expect(stripeMock.checkout.sessions.expire.mock.calls).toEqual([
+                ["cs_other_tab"],
+            ]);
+            expect(
+                stripeMock.checkout.sessions.create.mock.invocationCallOrder[0],
+            ).toBeLessThan(
+                stripeMock.checkout.sessions.list.mock.invocationCallOrder[0],
+            );
+        });
+
+        it("withdraws the new one when the other was paid meanwhile", async () => {
+            stripeMock.checkout.sessions.expire.mockImplementation(
+                async (id: string) => {
+                    if (id === "cs_other_tab") throw new Error("not open");
+                },
+            );
+            stripeMock.checkout.sessions.retrieve.mockResolvedValue({
+                id: "cs_other_tab",
+                status: "complete",
+            });
+            stripeMock.subscriptions.list
+                .mockResolvedValueOnce({ data: [] })
+                .mockResolvedValue({
+                    data: [{ id: "sub_paid", status: "active" }],
+                });
+
+            await expect(
+                startSubscriptionCheckout(baseInput),
+            ).rejects.toMatchObject({ code: "already_subscribed" });
+
+            expect(stripeMock.checkout.sessions.expire).toHaveBeenCalledWith(
+                "cs_1",
+            );
+            expect(
+                queriesMock.releaseFoundingMemberReservation,
+            ).toHaveBeenCalledWith(
+                expect.objectContaining({ reservationId: "fmr_1" }),
+            );
+        });
+
+        it("doesn't hand out a second one when Stripe can't close the first", async () => {
+            stripeMock.checkout.sessions.expire.mockImplementation(
+                async (id: string) => {
+                    if (id === "cs_other_tab") throw new Error("stripe down");
+                },
+            );
+            stripeMock.checkout.sessions.retrieve.mockResolvedValue({
+                id: "cs_other_tab",
+                status: "open",
+            });
+
+            await expect(startSubscriptionCheckout(baseInput)).rejects.toThrow(
+                "stripe down",
+            );
+
+            expect(stripeMock.checkout.sessions.expire).toHaveBeenCalledWith(
+                "cs_1",
+            );
+        });
     });
 
     it("doesn't ask Stripe about a customer it has never seen", async () => {
@@ -640,6 +728,9 @@ describe("startSubscriptionCheckout", () => {
                 status: "open",
                 url: "https://checkout.stripe.com/cs_open",
             });
+            stripeMock.checkout.sessions.list.mockResolvedValue({
+                data: [{ id: "cs_open" }, { id: "cs_other_tab" }],
+            });
 
             const result = await startSubscriptionCheckout({
                 ...baseInput,
@@ -650,6 +741,9 @@ describe("startSubscriptionCheckout", () => {
                 checkoutUrl: "https://checkout.stripe.com/cs_open",
                 sessionId: "cs_open",
             });
+            expect(stripeMock.checkout.sessions.expire.mock.calls).toEqual([
+                ["cs_other_tab"],
+            ]);
             expect(
                 queriesMock.releaseFoundingMemberReservation,
             ).not.toHaveBeenCalled();

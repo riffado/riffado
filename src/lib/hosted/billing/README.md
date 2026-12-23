@@ -28,10 +28,12 @@ Pro-granting status defensively, but in practice a live subscription means paid.
    nonce per HTTP request from the route). Its job is to make the Stripe SDK's
    automatic network-level retries of that single `.create()` call safe: a
    timed-out create won't spawn a second Session. It does NOT dedup separate
-   user submits — a genuine double-click is two HTTP requests with two keys and
-   creates two Sessions. That's harmless: only the Session the browser
-   navigates to can be completed, and the other expires unused (no double
-   charge).
+   user submits: two tabs, or monthly then annual, create two Sessions, and
+   both could be paid. So after creating a Session, `startSubscriptionCheckout`
+   expires the customer's other open ones and checks Stripe again for a live
+   subscription. Two submits at the same instant can expire each other; the user
+   then sees Stripe's "expired" page and starts again, which is safer than two
+   subscriptions.
 2. **Webhook inbox** — `stripe_webhook_events(event_id)` stores every verified
    Stripe event as `pending` before the route acknowledges it. A worker claims
    rows as `processing`, then marks them `completed` or retries failures with

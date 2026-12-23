@@ -171,6 +171,10 @@ export async function startSubscriptionCheckout(
             if (!error.existingCheckoutUrl) {
                 throw error;
             }
+            await expireOtherOpenCheckouts(
+                input.userId,
+                error.existingSessionId,
+            );
             return {
                 checkoutUrl: error.existingCheckoutUrl,
                 sessionId: error.existingSessionId,
@@ -255,6 +259,20 @@ export async function startSubscriptionCheckout(
         }
     }
 
+    try {
+        await expireOtherOpenCheckouts(input.userId, session.id);
+        await refuseIfSubscribed(input.userId);
+    } catch (error) {
+        await stripe.checkout.sessions.expire(session.id);
+        if (reservation) {
+            await releaseFoundingMemberReservation({
+                reservationId: reservation.id,
+                releasedAt: new Date(),
+            });
+        }
+        throw error;
+    }
+
     if (!session.url) {
         throw new Error("Stripe did not return a Checkout Session URL");
     }
@@ -281,6 +299,37 @@ export async function syncPaidSubscription(userId: string): Promise<boolean> {
 
     await mirrorSubscriptionById(live.id);
     return true;
+}
+
+/**
+ * Every open Checkout Session can be paid, so a user with two of them (two
+ * tabs, or monthly then annual) could end up with two subscriptions. Must
+ * run after the session to keep exists: whichever request comes last then
+ * sees, and closes, all the others.
+ */
+async function expireOtherOpenCheckouts(
+    userId: string,
+    keepSessionId: string,
+): Promise<void> {
+    const customer = await getBillingCustomerByUserId(userId);
+    if (!customer) return;
+
+    const { sessions } = getStripe().checkout;
+    const { data } = await sessions.list({
+        customer: customer.stripeCustomerId,
+        status: "open",
+        limit: 100,
+    });
+    for (const { id } of data) {
+        if (id === keepSessionId) continue;
+        try {
+            await sessions.expire(id);
+        } catch (error) {
+            // Paid or expired since the list was read: nothing left to close.
+            const { status } = await sessions.retrieve(id);
+            if (status === "open") throw error;
+        }
+    }
 }
 
 async function refuseIfSubscribed(userId: string): Promise<void> {
