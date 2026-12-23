@@ -153,14 +153,7 @@ export async function startSubscriptionCheckout(
         );
     }
 
-    const existing = await getSubscriptionByUserId(input.userId);
-    if (existing && isLiveStatus(existing.status)) {
-        throw new CheckoutPreconditionError(
-            "User already has a live subscription",
-            "already_subscribed",
-        );
-    }
-    await refuseIfPaidButNotMirrored(input.userId);
+    await refuseIfSubscribed(input.userId);
 
     const interval = input.interval ?? "month";
     let price: ReturnType<typeof resolvePrice>;
@@ -204,14 +197,13 @@ export async function startSubscriptionCheckout(
             stripeCustomerId,
             business: input.business,
         });
-        const returnUrl = hostedBillingReturnUrl();
         session = await stripe.checkout.sessions.create(
             {
                 mode: "subscription",
                 customer: stripeCustomerId,
                 line_items: [{ price: price.priceId, quantity: 1 }],
-                success_url: returnUrl,
-                cancel_url: returnUrl,
+                success_url: hostedBillingReturnUrl("success"),
+                cancel_url: hostedBillingReturnUrl(),
                 client_reference_id: input.userId,
                 billing_address_collection: "required",
                 automatic_tax: { enabled: true },
@@ -270,25 +262,34 @@ export async function startSubscriptionCheckout(
 }
 
 /**
- * The webhook inbox is drained every few minutes, so a customer who just
- * paid can come back before the subscription exists locally. Ask Stripe
- * before selling them a second one, and mirror what it reports.
+ * Bring a subscription the user already paid for into local state without
+ * waiting for the webhook inbox, which is drained every few minutes.
+ * Returns whether the user has a live subscription.
  */
-async function refuseIfPaidButNotMirrored(userId: string): Promise<void> {
+export async function syncPaidSubscription(userId: string): Promise<boolean> {
+    const existing = await getSubscriptionByUserId(userId);
+    if (existing && isLiveStatus(existing.status)) return true;
+
     const customer = await getBillingCustomerByUserId(userId);
-    if (!customer) return;
+    if (!customer) return false;
 
     const { data } = await getStripe().subscriptions.list({
         customer: customer.stripeCustomerId,
     });
     const live = data.find((sub) => isLiveStatus(sub.status));
-    if (!live) return;
+    if (!live) return false;
 
     await mirrorSubscriptionById(live.id);
-    throw new CheckoutPreconditionError(
-        "User already has a live subscription",
-        "already_subscribed",
-    );
+    return true;
+}
+
+async function refuseIfSubscribed(userId: string): Promise<void> {
+    if (await syncPaidSubscription(userId)) {
+        throw new CheckoutPreconditionError(
+            "User already has a live subscription",
+            "already_subscribed",
+        );
+    }
 }
 
 /**
@@ -318,7 +319,7 @@ export async function reactivateSubscriptionIfStillInPeriod(input: {
     const current = await stripe.subscriptions.retrieve(sub.id);
     if (!current.cancel_at_period_end) {
         throw new CheckoutPreconditionError(
-            "Subscription is active and not scheduled to cancel",
+            "You're already subscribed, so nothing was charged",
             "subscription_not_canceled",
         );
     }
@@ -594,11 +595,13 @@ function isTerminalStatus(status: string): boolean {
     );
 }
 
-function hostedBillingReturnUrl(): string {
+function hostedBillingReturnUrl(checkout?: "success"): string {
     if (!env.APP_URL) {
         throw new Error("APP_URL is required for hosted billing");
     }
-    return new URL("/settings#billing", env.APP_URL).toString();
+    const url = new URL("/settings#billing", env.APP_URL);
+    if (checkout) url.searchParams.set("checkout", checkout);
+    return url.toString();
 }
 
 /** Legacy re-export for older tests/call sites; founding pricing is capacity-based. */

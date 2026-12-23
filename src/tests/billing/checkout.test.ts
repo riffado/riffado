@@ -64,6 +64,7 @@ import {
     createBillingPortalSession,
     getOrCreateStripeCustomer,
     startSubscriptionCheckout,
+    syncPaidSubscription,
 } from "@/lib/hosted/billing/checkout";
 
 const baseInput = {
@@ -133,6 +134,49 @@ describe("getOrCreateStripeCustomer", () => {
             (call) => (call[1] as { idempotencyKey: string }).idempotencyKey,
         );
         expect(keys[0]).toBe(keys[1]);
+    });
+});
+
+describe("syncPaidSubscription", () => {
+    beforeEach(() => {
+        vi.clearAllMocks();
+        queriesMock.getSubscriptionByUserId.mockResolvedValue(null);
+        queriesMock.getBillingCustomerByUserId.mockResolvedValue({
+            stripeCustomerId: "cus_1",
+        });
+    });
+
+    it("mirrors a paid subscription the webhook hasn't delivered yet", async () => {
+        stripeMock.subscriptions.list.mockResolvedValue({
+            data: [{ id: "sub_paid", status: "active" }],
+        });
+
+        await expect(syncPaidSubscription("user_1")).resolves.toBe(true);
+
+        expect(mirrorMock.mirrorSubscriptionById).toHaveBeenCalledWith(
+            "sub_paid",
+        );
+    });
+
+    it("reports an unsettled payment as not active", async () => {
+        stripeMock.subscriptions.list.mockResolvedValue({
+            data: [{ id: "sub_1", status: "incomplete" }],
+        });
+
+        await expect(syncPaidSubscription("user_1")).resolves.toBe(false);
+
+        expect(mirrorMock.mirrorSubscriptionById).not.toHaveBeenCalled();
+    });
+
+    it("doesn't call Stripe when the subscription is already known", async () => {
+        queriesMock.getSubscriptionByUserId.mockResolvedValue({
+            id: "sub_1",
+            status: "active",
+        });
+
+        await expect(syncPaidSubscription("user_1")).resolves.toBe(true);
+
+        expect(stripeMock.subscriptions.list).not.toHaveBeenCalled();
     });
 });
 
@@ -499,7 +543,8 @@ describe("startSubscriptionCheckout", () => {
         await startSubscriptionCheckout({ ...baseInput, country: "DE" });
 
         expect(checkoutParamsFromLastCall()).toMatchObject({
-            success_url: "https://app.example/settings#billing",
+            success_url:
+                "https://app.example/settings?checkout=success#billing",
             cancel_url: "https://app.example/settings#billing",
             automatic_tax: { enabled: true },
             billing_address_collection: "required",

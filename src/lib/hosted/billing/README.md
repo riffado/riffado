@@ -116,6 +116,14 @@ subscriptions that haven't been mirrored recently and re-mirrors them. This is
 the safety net for missed or transiently-failed webhooks; it converges local
 state to Stripe's without depending on webhook delivery.
 
+## Return from Checkout
+
+Stripe sends a paying user back to `/settings?checkout=success#billing`. The page
+POSTs `/api/billing/sync`, which mirrors their live subscription from Stripe
+through the same idempotent path as the webhook, so they don't wait for the next
+worker tick. While Stripe has no live subscription yet, the page says the plan is
+being activated and asks again for up to two minutes.
+
 ## Webhook route
 
 `src/app/api/stripe/webhook/route.ts` verifies the signature with
@@ -150,7 +158,7 @@ through to the subscription metadata and mirrored back onto the local row.
 - `pricing.ts` — currency/interval/founding-vs-standard resolution, Price catalog, `isProPriceId`.
 - `founding-reservations.ts` — reconciles expired founding Checkout reservations against Stripe.
 - `plans.ts` — `(status, priceId)` → entitlements and `unixToDate`.
-- `checkout.ts` — `startSubscriptionCheckout`, `reactivateSubscriptionIfStillInPeriod`,
+- `checkout.ts` — `startSubscriptionCheckout`, `syncPaidSubscription`, `reactivateSubscriptionIfStillInPeriod`,
   `cancelSubscription`, `createBillingPortalSession`, `getOrCreateStripeCustomer`.
 - `mirror.ts` — `mirrorStripeSubscription`, `mirrorSubscriptionById`,
   `mirrorCheckoutSession`.
