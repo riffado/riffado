@@ -205,6 +205,7 @@ export function PlaybackSection() {
                             <div className="flex w-56 items-center gap-3 max-sm:w-44">
                                 <Slider
                                     id="default-volume"
+                                    aria-label="Volume"
                                     value={[defaultVolume]}
                                     onValueChange={(value) => {
                                         const volume = value[0] ?? 75;
