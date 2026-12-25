@@ -12,6 +12,19 @@ export function getResponseFormat(model: string): ResponseFormat {
     return "verbose_json";
 }
 
+function notATranscript(): Error {
+    return new Error(
+        "The transcription service didn't return a transcript. Check the provider's address and model in Settings",
+    );
+}
+
+function isHtmlPage(response: unknown): boolean {
+    return (
+        typeof response === "string" &&
+        /^\s*<(?:!doctype\s+html|html)\b/i.test(response)
+    );
+}
+
 export function parseTranscriptionResponse(
     transcription: unknown,
     responseFormat: ResponseFormat,
@@ -25,13 +38,15 @@ export function parseTranscriptionResponse(
     }
 
     if (responseFormat === "verbose_json") {
-        const verbose = transcription as TranscriptionVerbose;
+        const verbose = transcription as Partial<TranscriptionVerbose> | null;
+        if (typeof verbose?.text !== "string") throw notATranscript();
         return {
             text: verbose.text,
             detectedLanguage: verbose.language ?? null,
         };
     }
 
+    if (isHtmlPage(transcription)) throw notATranscript();
     const plain = transcription as { text?: string };
     const text =
         typeof transcription === "string" ? transcription : (plain.text ?? "");

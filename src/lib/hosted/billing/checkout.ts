@@ -10,7 +10,11 @@ import {
     upsertBillingCustomer,
 } from "@/db/queries/billing";
 import { env } from "@/lib/env";
-import { mirrorCheckoutSession, mirrorStripeSubscription } from "./mirror";
+import {
+    mirrorCheckoutSession,
+    mirrorStripeSubscription,
+    mirrorSubscriptionById,
+} from "./mirror";
 import {
     type BillingCurrency,
     type BillingInterval,
@@ -149,13 +153,7 @@ export async function startSubscriptionCheckout(
         );
     }
 
-    const existing = await getSubscriptionByUserId(input.userId);
-    if (existing && isLiveStatus(existing.status)) {
-        throw new CheckoutPreconditionError(
-            "User already has a live subscription",
-            "already_subscribed",
-        );
-    }
+    await refuseIfSubscribed(input.userId);
 
     const interval = input.interval ?? "month";
     let price: ReturnType<typeof resolvePrice>;
@@ -173,6 +171,11 @@ export async function startSubscriptionCheckout(
             if (!error.existingCheckoutUrl) {
                 throw error;
             }
+            const others = await listOtherOpenCheckouts(
+                input.userId,
+                error.existingSessionId,
+            );
+            for (const { id } of others) await expireCheckout(id);
             return {
                 checkoutUrl: error.existingCheckoutUrl,
                 sessionId: error.existingSessionId,
@@ -199,14 +202,13 @@ export async function startSubscriptionCheckout(
             stripeCustomerId,
             business: input.business,
         });
-        const returnUrl = hostedBillingReturnUrl();
         session = await stripe.checkout.sessions.create(
             {
                 mode: "subscription",
                 customer: stripeCustomerId,
                 line_items: [{ price: price.priceId, quantity: 1 }],
-                success_url: returnUrl,
-                cancel_url: returnUrl,
+                success_url: hostedBillingReturnUrl("success"),
+                cancel_url: hostedBillingReturnUrl(),
                 client_reference_id: input.userId,
                 billing_address_collection: "required",
                 automatic_tax: { enabled: true },
@@ -258,10 +260,110 @@ export async function startSubscriptionCheckout(
         }
     }
 
+    try {
+        await supersedeOpenCheckouts(input.userId, session);
+        await refuseIfSubscribed(input.userId);
+    } catch (error) {
+        await expireCheckout(session.id);
+        if (reservation) {
+            await releaseFoundingMemberReservation({
+                reservationId: reservation.id,
+                releasedAt: new Date(),
+            });
+        }
+        throw error;
+    }
+
     if (!session.url) {
         throw new Error("Stripe did not return a Checkout Session URL");
     }
     return { checkoutUrl: session.url, sessionId: session.id };
+}
+
+/**
+ * Bring a subscription the user already paid for into local state without
+ * waiting for the webhook inbox, which is drained every few minutes.
+ * Returns whether the user has a live subscription.
+ */
+export async function syncPaidSubscription(userId: string): Promise<boolean> {
+    const existing = await getSubscriptionByUserId(userId);
+    if (existing && isLiveStatus(existing.status)) return true;
+
+    const customer = await getBillingCustomerByUserId(userId);
+    if (!customer) return false;
+
+    const { data } = await getStripe().subscriptions.list({
+        customer: customer.stripeCustomerId,
+    });
+    const live = data.find((sub) => isLiveStatus(sub.status));
+    if (!live) return false;
+
+    await mirrorSubscriptionById(live.id);
+    return true;
+}
+
+/**
+ * Every open Checkout Session can be paid, so a user with two of them (two
+ * tabs, or monthly then annual) could end up with two subscriptions. Must
+ * run after `session` is created: whichever request comes last then sees
+ * all the others. The newest session wins and an older one's request backs
+ * out, so two simultaneous submits can't close each other.
+ */
+async function supersedeOpenCheckouts(
+    userId: string,
+    session: Stripe.Checkout.Session,
+): Promise<void> {
+    const others = await listOtherOpenCheckouts(userId, session.id);
+    if (others.some((other) => isNewerCheckout(other, session))) {
+        throw new CheckoutPreconditionError(
+            "A checkout for this account is already in progress",
+            "checkout_in_progress",
+        );
+    }
+    for (const { id } of others) await expireCheckout(id);
+}
+
+async function listOtherOpenCheckouts(
+    userId: string,
+    sessionId: string,
+): Promise<Stripe.Checkout.Session[]> {
+    const customer = await getBillingCustomerByUserId(userId);
+    if (!customer) return [];
+
+    const { data } = await getStripe().checkout.sessions.list({
+        customer: customer.stripeCustomerId,
+        status: "open",
+        limit: 100,
+    });
+    return data.filter(({ id }) => id !== sessionId);
+}
+
+/** Stripe's `created` is in whole seconds, so the id breaks ties. */
+function isNewerCheckout(
+    a: Stripe.Checkout.Session,
+    b: Stripe.Checkout.Session,
+): boolean {
+    return a.created === b.created ? a.id > b.id : a.created > b.created;
+}
+
+/** Close a Checkout Session. One already paid or expired is left as it is. */
+async function expireCheckout(sessionId: string): Promise<void> {
+    const { sessions } = getStripe().checkout;
+    try {
+        await sessions.expire(sessionId);
+    } catch (error) {
+        const { status } = await sessions.retrieve(sessionId);
+        if (status === "open") throw error;
+    }
+}
+
+async function refuseIfSubscribed(userId: string): Promise<void> {
+    if (await syncPaidSubscription(userId)) {
+        throw new CheckoutPreconditionError(
+            "User already has a live subscription",
+            "already_subscribed",
+        );
+    }
 }
 
 /**
@@ -291,7 +393,7 @@ export async function reactivateSubscriptionIfStillInPeriod(input: {
     const current = await stripe.subscriptions.retrieve(sub.id);
     if (!current.cancel_at_period_end) {
         throw new CheckoutPreconditionError(
-            "Subscription is active and not scheduled to cancel",
+            "You're already subscribed, so nothing was charged",
             "subscription_not_canceled",
         );
     }
@@ -567,11 +669,13 @@ function isTerminalStatus(status: string): boolean {
     );
 }
 
-function hostedBillingReturnUrl(): string {
+function hostedBillingReturnUrl(checkout?: "success"): string {
     if (!env.APP_URL) {
         throw new Error("APP_URL is required for hosted billing");
     }
-    return new URL("/settings#billing", env.APP_URL).toString();
+    const url = new URL("/settings#billing", env.APP_URL);
+    if (checkout) url.searchParams.set("checkout", checkout);
+    return url.toString();
 }
 
 /** Legacy re-export for older tests/call sites; founding pricing is capacity-based. */

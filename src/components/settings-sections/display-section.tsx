@@ -1,5 +1,6 @@
 "use client";
 
+import { useTheme as useNextTheme } from "next-themes";
 import { useEffect, useRef, useState } from "react";
 import { SettingsGroup } from "@/components/settings/section-header";
 import { SettingsSelectTrigger } from "@/components/settings/settings-select";
@@ -16,6 +17,7 @@ import {
     SelectValue,
 } from "@/components/ui/select";
 import { useSettings } from "@/hooks/use-settings";
+import { type Theme, useSavedTheme } from "@/hooks/use-theme";
 import { toast } from "@/lib/toast";
 
 const dateTimeFormatOptions = [
@@ -59,8 +61,12 @@ export function DisplaySection() {
     const [recordingListSortOrder, setRecordingListSortOrder] =
         useState("newest");
     const [itemsPerPage, setItemsPerPage] = useState(50);
-    const [theme, setTheme] = useState("system");
+    const [itemsPerPageDraft, setItemsPerPageDraft] = useState<string>();
+    const [savedTheme, setSavedTheme] = useState<Theme>();
+    const { theme = "system", setTheme } = useNextTheme();
+    useSavedTheme(savedTheme);
     const saveTimeoutRef = useRef<NodeJS.Timeout | undefined>(undefined);
+    const pendingSaveRef = useRef<(() => void) | undefined>(undefined);
 
     useEffect(() => {
         const fetchSettings = async () => {
@@ -73,7 +79,7 @@ export function DisplaySection() {
                         data.recordingListSortOrder ?? "newest",
                     );
                     setItemsPerPage(data.itemsPerPage ?? 50);
-                    setTheme(data.theme ?? "system");
+                    setSavedTheme(data.theme ?? "system");
                 }
             } catch (error) {
                 console.error("Failed to fetch settings:", error);
@@ -86,9 +92,8 @@ export function DisplaySection() {
 
     useEffect(() => {
         return () => {
-            if (saveTimeoutRef.current) {
-                clearTimeout(saveTimeoutRef.current);
-            }
+            clearTimeout(saveTimeoutRef.current);
+            pendingSaveRef.current?.();
         };
     }, []);
 
@@ -117,10 +122,6 @@ export function DisplaySection() {
         if (updates.theme !== undefined) {
             previousValues.theme = theme;
             setTheme(updates.theme);
-        }
-
-        if (saveTimeoutRef.current) {
-            clearTimeout(saveTimeoutRef.current);
         }
 
         const performSave = async () => {
@@ -157,7 +158,12 @@ export function DisplaySection() {
         };
 
         if (debounceMs) {
-            saveTimeoutRef.current = setTimeout(performSave, debounceMs);
+            clearTimeout(saveTimeoutRef.current);
+            pendingSaveRef.current = performSave;
+            saveTimeoutRef.current = setTimeout(() => {
+                pendingSaveRef.current = undefined;
+                performSave();
+            }, debounceMs);
         } else {
             performSave();
         }
@@ -258,8 +264,9 @@ export function DisplaySection() {
                                 type="number"
                                 min={10}
                                 max={100}
-                                value={itemsPerPage}
+                                value={itemsPerPageDraft ?? itemsPerPage}
                                 onChange={(e) => {
+                                    setItemsPerPageDraft(e.target.value);
                                     const value = parseInt(e.target.value, 10);
                                     if (
                                         !Number.isNaN(value) &&
@@ -273,6 +280,7 @@ export function DisplaySection() {
                                         );
                                     }
                                 }}
+                                onBlur={() => setItemsPerPageDraft(undefined)}
                                 className="squircle h-9.5 w-24 rounded-[var(--radius-control)] border-border text-right tabular-nums"
                             />
                         }
@@ -284,7 +292,6 @@ export function DisplaySection() {
                             <Select
                                 value={theme}
                                 onValueChange={(value) => {
-                                    setTheme(value);
                                     handleDisplaySettingChange({
                                         theme: value,
                                     });

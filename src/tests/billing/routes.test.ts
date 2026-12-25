@@ -29,6 +29,7 @@ const { envMock, checkoutMock, stripeClientMock, sessionMock } = vi.hoisted(
             cancelSubscription: vi.fn(),
             cancelSubscriptionImmediatelyForDeletion: vi.fn(),
             createBillingPortalSession: vi.fn(),
+            syncPaidSubscription: vi.fn(),
             CheckoutPreconditionError: class CheckoutPreconditionError extends Error {
                 code: string;
                 constructor(message: string, code: string) {
@@ -69,6 +70,7 @@ import { POST as checkoutRoute } from "@/app/(hosted)/api/billing/checkout/route
 import { POST as deleteNowRoute } from "@/app/(hosted)/api/billing/delete-now/route";
 import { GET as meRoute } from "@/app/(hosted)/api/billing/me/route";
 import { POST as portalRoute } from "@/app/(hosted)/api/billing/portal/route";
+import { POST as syncRoute } from "@/app/(hosted)/api/billing/sync/route";
 import {
     getFoundingMemberAvailability,
     getSubscriptionByUserId,
@@ -288,6 +290,34 @@ describe("POST /api/billing/cancel", () => {
         expect(res.status).toBe(200);
         const body = await res.json();
         expect(body.ok).toBe(true);
+    });
+});
+
+describe("POST /api/billing/sync", () => {
+    const request = () =>
+        new Request("https://example.com/api/billing/sync", { method: "POST" });
+
+    beforeEach(() => {
+        vi.clearAllMocks();
+        envMock.IS_HOSTED = true;
+        envMock.BILLING_ENABLED = true;
+        stripeClientMock.isStripeConfigured.mockReturnValue(true);
+    });
+
+    it("is hidden on self-host", async () => {
+        envMock.IS_HOSTED = false;
+        expect((await syncRoute(request())).status).toBe(404);
+        expect(checkoutMock.syncPaidSubscription).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        true,
+        false,
+    ])("reports active=%s for the signed-in user", async (active) => {
+        checkoutMock.syncPaidSubscription.mockResolvedValue(active);
+        const res = await syncRoute(request());
+        expect(await res.json()).toEqual({ active });
+        expect(checkoutMock.syncPaidSubscription).toHaveBeenCalledWith("u1");
     });
 });
 

@@ -72,7 +72,7 @@ interface RecordingViewProps {
      * `unknown`, which behaves like `ready`.
      */
     transcriptionProviderState?: TranscriptionProviderState;
-    player: PlayerPreferences & { onEnded?: () => void };
+    player: PlayerPreferences & { onEnded?: () => boolean };
     /** Browser transcription runner shared with other surfaces. */
     browser?: BrowserTranscription;
     /** Summary styles shared with other surfaces. */

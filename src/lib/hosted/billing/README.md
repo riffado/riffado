@@ -28,10 +28,11 @@ Pro-granting status defensively, but in practice a live subscription means paid.
    nonce per HTTP request from the route). Its job is to make the Stripe SDK's
    automatic network-level retries of that single `.create()` call safe: a
    timed-out create won't spawn a second Session. It does NOT dedup separate
-   user submits — a genuine double-click is two HTTP requests with two keys and
-   creates two Sessions. That's harmless: only the Session the browser
-   navigates to can be completed, and the other expires unused (no double
-   charge).
+   user submits: two tabs, or monthly then annual, create two Sessions, and
+   both could be paid. So after creating a Session, `startSubscriptionCheckout`
+   expires the customer's other open ones and checks Stripe again for a live
+   subscription. Of two submits at the same instant, the one with the newest
+   Session wins and the other gets a "checkout already in progress" error.
 2. **Webhook inbox** — `stripe_webhook_events(event_id)` stores every verified
    Stripe event as `pending` before the route acknowledges it. A worker claims
    rows as `processing`, then marks them `completed` or retries failures with
@@ -116,6 +117,14 @@ subscriptions that haven't been mirrored recently and re-mirrors them. This is
 the safety net for missed or transiently-failed webhooks; it converges local
 state to Stripe's without depending on webhook delivery.
 
+## Return from Checkout
+
+Stripe sends a paying user back to `/settings?checkout=success#billing`. The page
+POSTs `/api/billing/sync`, which mirrors their live subscription from Stripe
+through the same idempotent path as the webhook, so they don't wait for the next
+worker tick. While Stripe has no live subscription yet, the page says the plan is
+being activated and asks again for up to two minutes.
+
 ## Webhook route
 
 `src/app/api/stripe/webhook/route.ts` verifies the signature with
@@ -150,7 +159,7 @@ through to the subscription metadata and mirrored back onto the local row.
 - `pricing.ts` — currency/interval/founding-vs-standard resolution, Price catalog, `isProPriceId`.
 - `founding-reservations.ts` — reconciles expired founding Checkout reservations against Stripe.
 - `plans.ts` — `(status, priceId)` → entitlements and `unixToDate`.
-- `checkout.ts` — `startSubscriptionCheckout`, `reactivateSubscriptionIfStillInPeriod`,
+- `checkout.ts` — `startSubscriptionCheckout`, `syncPaidSubscription`, `reactivateSubscriptionIfStillInPeriod`,
   `cancelSubscription`, `createBillingPortalSession`, `getOrCreateStripeCustomer`.
 - `mirror.ts` — `mirrorStripeSubscription`, `mirrorSubscriptionById`,
   `mirrorCheckoutSession`.

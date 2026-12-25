@@ -10,6 +10,7 @@ import { cn } from "@/lib/utils";
  */
 export function NightSlider({
     className,
+    "aria-label": ariaLabel,
     ...props
 }: React.ComponentProps<typeof SliderPrimitive.Root>) {
     return (
@@ -23,7 +24,10 @@ export function NightSlider({
             <SliderPrimitive.Track className="relative h-1 grow overflow-hidden rounded-full bg-night-border">
                 <SliderPrimitive.Range className="absolute h-full bg-night-foreground" />
             </SliderPrimitive.Track>
-            <SliderPrimitive.Thumb className="block size-3 rounded-full bg-terracotta-bright outline-none focus-visible:ring-[3px] focus-visible:ring-terracotta-bright/40" />
+            <SliderPrimitive.Thumb
+                aria-label={ariaLabel}
+                className="block size-3 rounded-full bg-terracotta-bright outline-none focus-visible:ring-[3px] focus-visible:ring-terracotta-bright/40"
+            />
         </SliderPrimitive.Root>
     );
 }

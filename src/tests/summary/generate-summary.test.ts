@@ -110,6 +110,32 @@ beforeEach(() => {
     });
 });
 
+describe("generateSummaryForRecording -- replies that aren't a completion", () => {
+    it("explains a web page returned instead of a summary", async () => {
+        mockLookups([
+            {
+                id: "creds-custom",
+                provider: "Custom",
+                apiKey: "enc-1",
+                baseUrl: "http://server.example",
+                defaultModel: "llama3.1:8b",
+                isDefaultEnhancement: true,
+                createdAt: new Date("2026-01-01"),
+            },
+        ]);
+        chatCompletionsCreate.mockResolvedValue(
+            "<!DOCTYPE html><html><body>Sign in</body></html>",
+        );
+
+        await expect(
+            generateSummaryForRecording(userId, recordingId),
+        ).rejects.toMatchObject({
+            code: ErrorCode.UPSTREAM_BAD_RESPONSE,
+            statusCode: 502,
+        });
+    });
+});
+
 describe("generateSummaryForRecording -- enhancement provider exclusion", () => {
     it("skips an ElevenLabs credential and falls through to another provider", async () => {
         mockLookups([

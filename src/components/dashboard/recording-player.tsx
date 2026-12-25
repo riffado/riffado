@@ -20,8 +20,11 @@ export interface RecordingPlayerHandle {
 
 interface RecordingPlayerProps extends PlayerPreferences {
     recording: Recording;
-    /** Called when playback ends and auto-play-next is on. */
-    onEnded?: () => void;
+    /**
+     * Called when playback ends and auto-play-next is on. Returns whether
+     * it opened another recording.
+     */
+    onEnded?: () => boolean;
     /** Receives the player's handle, for play-from-here elsewhere. */
     controlRef?: Ref<RecordingPlayerHandle>;
     className?: string;

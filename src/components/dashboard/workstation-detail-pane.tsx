@@ -122,7 +122,9 @@ export function WorkstationDetailPane({
         );
         if (currentIndex >= 0 && currentIndex < visibleRecordings.length - 1) {
             onSelectRecording(visibleRecordings[currentIndex + 1]);
+            return true;
         }
+        return false;
     }, [currentId, visibleRecordings, onSelectRecording]);
 
     return (

@@ -254,6 +254,14 @@ export async function generateSummaryForRecording(
         }),
     );
 
+    if (!Array.isArray(response?.choices)) {
+        throw new AppError(
+            ErrorCode.UPSTREAM_BAD_RESPONSE,
+            "The AI provider didn't return a summary. Check its address and model in Settings.",
+            502,
+        );
+    }
+
     const rawContent = response.choices[0]?.message?.content?.trim() || "";
 
     let summary = "";

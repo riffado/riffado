@@ -138,6 +138,7 @@ export function SettingsContent({
                 <TranscriptionSection
                     providers={providers}
                     onProvidersChange={onProvidersChange}
+                    isHosted={isHosted}
                 />
             );
         case "ai":
