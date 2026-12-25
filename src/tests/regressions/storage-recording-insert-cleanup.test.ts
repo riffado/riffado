@@ -12,6 +12,7 @@
  * `storage_deletion_queue` instead of only being logged.
  */
 
+import type { Readable } from "node:stream";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
@@ -23,6 +24,7 @@ const mocks = vi.hoisted(() => ({
     },
     storage: {
         uploadFile: vi.fn(),
+        uploadStream: vi.fn(),
         deleteFile: vi.fn(),
     },
     enqueueStorageDeletions: vi.fn(),
@@ -79,7 +81,7 @@ vi.mock("@/lib/auth-server", () => ({
     requireApiSession: vi.fn(async () => ({ user: { id: "user-1" } })),
 }));
 vi.mock("music-metadata", () => ({
-    parseBuffer: vi.fn(async () => ({ format: { duration: 12 } })),
+    parseFile: vi.fn(async () => ({ format: { duration: 12 } })),
 }));
 
 import { POST as uploadRecording } from "@/app/api/recordings/upload/route";
@@ -155,6 +157,12 @@ describe("recording insert failure cleanup", () => {
             }),
         });
         mocks.storage.uploadFile.mockResolvedValue("ok");
+        mocks.storage.uploadStream.mockImplementation(
+            async (key: string, stream: Readable) => {
+                await stream.toArray();
+                return key;
+            },
+        );
         mocks.storage.deleteFile.mockResolvedValue(undefined);
         mocks.enqueueStorageDeletions.mockResolvedValue(undefined);
         mocks.plaudClient.getRecordings.mockResolvedValue({
@@ -227,7 +235,7 @@ describe("recording insert failure cleanup", () => {
         error.mockRestore();
 
         expect(response.status).toBe(500);
-        const [uploadedKey] = mocks.storage.uploadFile.mock.calls[0];
+        const [uploadedKey] = mocks.storage.uploadStream.mock.calls[0];
         expect(uploadedKey).toMatch(/^user-1\/uploaded-.+\.mp3$/);
         expect(mocks.storage.deleteFile).toHaveBeenCalledWith(uploadedKey);
         expect(mocks.enqueueStorageDeletions).toHaveBeenCalledWith(

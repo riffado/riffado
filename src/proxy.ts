@@ -40,7 +40,9 @@ export const config = {
     // `/psthg/static/...` and `/psthg/array/...` serve JavaScript through
     // App Router handlers and must still hit `decideHostnameGate` when
     // ADMIN_HOSTNAME is set. `_next/static` already covers Next chunks.
+    // `api/recordings/upload` is excluded because Next caps the body of a
+    // proxied request at 10 MB; the route enforces its own limits.
     matcher: [
-        "/((?!_next/static|_next/image|favicon\\.ico|robots\\.txt|sitemap\\.xml|.*\\.(?:png|jpg|jpeg|gif|svg|webp|ico|css|woff|woff2|ttf|otf|map)).*)",
+        "/((?!api/recordings/upload$|_next/static|_next/image|favicon\\.ico|robots\\.txt|sitemap\\.xml|.*\\.(?:png|jpg|jpeg|gif|svg|webp|ico|css|woff|woff2|ttf|otf|map)).*)",
     ],
 };

@@ -10,7 +10,18 @@ import {
 import { requireApiSession } from "@/lib/auth-server";
 import { decryptJsonField, decryptText } from "@/lib/encryption/fields";
 import { AppError, apiHandler, ErrorCode } from "@/lib/errors";
+import { resolveExportFormat } from "@/lib/export/formats";
 import { captureServerEvent } from "@/lib/posthog-server";
+
+const HOUR_MS = 3_600_000;
+
+function formatCueTime(ms: number, decimalMark: "," | "."): string {
+    const hours = Math.floor(ms / HOUR_MS)
+        .toString()
+        .padStart(2, "0");
+    const rest = new Date(ms % HOUR_MS).toISOString().slice(14, 23);
+    return `${hours}:${rest.replace(".", decimalMark)}`;
+}
 
 // GET - Export recordings in specified format
 export const GET = apiHandler(async (request: Request) => {
@@ -30,7 +41,8 @@ export const GET = apiHandler(async (request: Request) => {
         .where(eq(userSettings.userId, session.user.id))
         .limit(1);
 
-    const exportFormat = formatParam || settings?.defaultExportFormat || "json";
+    const exportFormat =
+        formatParam || resolveExportFormat(settings?.defaultExportFormat);
 
     // Get all recordings for user
     const userRecordings = await db
@@ -140,31 +152,8 @@ export const GET = apiHandler(async (request: Request) => {
                 .flatMap((recording, index) => {
                     const transcription = transcriptionMap.get(recording.id);
                     if (!transcription?.text) return [];
-                    const startTime = new Date(recording.startTime);
-                    const endTime = new Date(
-                        startTime.getTime() + recording.duration,
-                    );
-                    const formatSRTTime = (date: Date) => {
-                        const hours = date
-                            .getUTCHours()
-                            .toString()
-                            .padStart(2, "0");
-                        const minutes = date
-                            .getUTCMinutes()
-                            .toString()
-                            .padStart(2, "0");
-                        const seconds = date
-                            .getUTCSeconds()
-                            .toString()
-                            .padStart(2, "0");
-                        const ms = date
-                            .getUTCMilliseconds()
-                            .toString()
-                            .padStart(3, "0");
-                        return `${hours}:${minutes}:${seconds},${ms}`;
-                    };
                     return [
-                        `${index + 1}\n${formatSRTTime(startTime)} --> ${formatSRTTime(endTime)}\n${transcription.text}\n\n`,
+                        `${index + 1}\n${formatCueTime(0, ",")} --> ${formatCueTime(recording.duration, ",")}\n${transcription.text}\n\n`,
                     ];
                 })
                 .join("");
@@ -178,31 +167,8 @@ export const GET = apiHandler(async (request: Request) => {
                 .flatMap((recording) => {
                     const transcription = transcriptionMap.get(recording.id);
                     if (!transcription?.text) return [];
-                    const startTime = new Date(recording.startTime);
-                    const endTime = new Date(
-                        startTime.getTime() + recording.duration,
-                    );
-                    const formatVTTTime = (date: Date) => {
-                        const hours = date
-                            .getUTCHours()
-                            .toString()
-                            .padStart(2, "0");
-                        const minutes = date
-                            .getUTCMinutes()
-                            .toString()
-                            .padStart(2, "0");
-                        const seconds = date
-                            .getUTCSeconds()
-                            .toString()
-                            .padStart(2, "0");
-                        const ms = date
-                            .getUTCMilliseconds()
-                            .toString()
-                            .padStart(3, "0");
-                        return `${hours}:${minutes}:${seconds}.${ms}`;
-                    };
                     return [
-                        `${formatVTTTime(startTime)} --> ${formatVTTTime(endTime)}\n${transcription.text}\n\n`,
+                        `${formatCueTime(0, ".")} --> ${formatCueTime(recording.duration, ".")}\n${transcription.text}\n\n`,
                     ];
                 })
                 .join("")}`;

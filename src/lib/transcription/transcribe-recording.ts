@@ -127,84 +127,23 @@ export async function storeBrowserTranscription(
         };
     }
 
-    const RECORDING_TOMBSTONED = Symbol("recording-tombstoned");
-    try {
-        await db.transaction(async (tx) => {
-            const [stillActive] = await tx
-                .select({ deletedAt: recordings.deletedAt })
-                .from(recordings)
-                .where(
-                    and(
-                        eq(recordings.id, recordingId),
-                        eq(recordings.userId, userId),
-                    ),
-                )
-                .for("update")
-                .limit(1);
-            if (!stillActive || stillActive.deletedAt) {
-                throw RECORDING_TOMBSTONED;
-            }
+    const { committed } = await upsertTranscription({
+        userId,
+        recordingId,
+        text,
+        detectedLanguage,
+        source: "riffado",
+        provider: "browser",
+        model,
+        transcriptionType: "browser",
+    });
 
-            const [existing] = await tx
-                .select({ id: transcriptions.id })
-                .from(transcriptions)
-                .where(
-                    and(
-                        eq(transcriptions.recordingId, recordingId),
-                        eq(transcriptions.userId, userId),
-                    ),
-                )
-                .limit(1);
-
-            const encryptedText = encryptText(text);
-            if (existing) {
-                await tx
-                    .update(transcriptions)
-                    .set({
-                        text: encryptedText,
-                        detectedLanguage,
-                        transcriptionType: "browser",
-                        provider: "browser",
-                        model,
-                    })
-                    .where(
-                        and(
-                            eq(transcriptions.id, existing.id),
-                            eq(transcriptions.userId, userId),
-                        ),
-                    );
-            } else {
-                await tx.insert(transcriptions).values({
-                    recordingId,
-                    userId,
-                    text: encryptedText,
-                    detectedLanguage,
-                    transcriptionType: "browser",
-                    provider: "browser",
-                    model,
-                });
-            }
-
-            await tx
-                .update(recordings)
-                .set({ updatedAt: new Date() })
-                .where(
-                    and(
-                        eq(recordings.id, recordingId),
-                        eq(recordings.userId, userId),
-                        isNull(recordings.deletedAt),
-                    ),
-                );
-        });
-    } catch (txError) {
-        if (txError === RECORDING_TOMBSTONED) {
-            return {
-                success: false,
-                error: "Recording was deleted before transcription finished",
-                errorCode: "RECORDING_DELETED",
-            };
-        }
-        throw txError;
+    if (!committed) {
+        return {
+            success: false,
+            error: "Recording was deleted before transcription finished",
+            errorCode: "RECORDING_DELETED",
+        };
     }
 
     await emitEvent("transcription.completed", userId, recordingId);
