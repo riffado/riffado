@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { APIError as OpenAIAPIError } from "openai";
+import { isModelUnavailableError } from "@/lib/ai/provider-error";
 import { captureServerException } from "@/lib/posthog-server";
 
 export enum ErrorCode {
@@ -40,6 +41,7 @@ export enum ErrorCode {
 
     AI_PROVIDER_NOT_CONFIGURED = "AI_PROVIDER_NOT_CONFIGURED",
     AI_PROVIDER_API_ERROR = "AI_PROVIDER_API_ERROR",
+    AI_MODEL_UNAVAILABLE = "AI_MODEL_UNAVAILABLE",
     AI_RATE_LIMITED = "AI_RATE_LIMITED",
     AI_CONTEXT_LENGTH_EXCEEDED = "AI_CONTEXT_LENGTH_EXCEEDED",
 
@@ -220,6 +222,13 @@ export function mapErrorToAppError(error: unknown): AppError {
                 ErrorCode.UPSTREAM_BAD_RESPONSE,
                 "The AI provider is temporarily unavailable. Please try again later.",
                 502,
+            );
+        }
+        if (isModelUnavailableError(error)) {
+            return new AppError(
+                ErrorCode.AI_MODEL_UNAVAILABLE,
+                "The AI provider doesn't offer this model. It may have been retired. Choose another model in Settings.",
+                400,
             );
         }
         // Other 4xx: a generic provider rejection. Never echo the raw

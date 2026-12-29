@@ -82,13 +82,13 @@ const whisperCases = [
         provider: "OpenRouter",
         baseUrl: openRouter.baseUrl,
         defaultModel: "openai/whisper-large-v3",
-        expected: "openai/gpt-4o-mini",
+        expected: "openai/gpt-6-luna",
     },
     {
         provider: "OpenAI",
         baseUrl: null,
         defaultModel: "whisper-1",
-        expected: "gpt-4o-mini",
+        expected: "gpt-6-luna",
     },
 ] as const;
 

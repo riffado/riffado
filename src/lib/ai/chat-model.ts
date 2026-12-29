@@ -1,5 +1,5 @@
 /** Chat model used when a credential has no model configured, or on OpenAI-compatible endpoints we don't special-case. */
-export const DEFAULT_CHAT_MODEL = "gpt-4o-mini";
+export const DEFAULT_CHAT_MODEL = "gpt-6-luna";
 
 /**
  * Pick the chat-completions model for an enhancement call (summaries,
@@ -29,7 +29,7 @@ export function resolveChatModel(credential: {
         return "meta-llama/Meta-Llama-3.1-8B-Instruct-Turbo";
     }
     if (baseUrl.includes("openrouter")) {
-        return "openai/gpt-4o-mini";
+        return `openai/${DEFAULT_CHAT_MODEL}`;
     }
     return DEFAULT_CHAT_MODEL;
 }
