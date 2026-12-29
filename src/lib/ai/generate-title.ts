@@ -1,5 +1,5 @@
 import { eq } from "drizzle-orm";
-import { OpenAI } from "openai";
+import { APIError, OpenAI } from "openai";
 import { db } from "@/db";
 import { apiCredentials, userSettings } from "@/db/schema";
 import { supportsEnhancement } from "@/lib/ai/provider-presets";
@@ -12,6 +12,7 @@ import {
     getPromptById,
     type PromptConfiguration,
 } from "./prompt-presets";
+import { logProviderError } from "./provider-error";
 import { getAiOutputLanguageDirective } from "./summary-presets";
 
 export async function generateTitleFromTranscription(
@@ -121,23 +122,31 @@ export async function generateTitleFromTranscription(
             ? `${baseSystem} ${languageDirective}`
             : baseSystem;
 
-        const response = await openai.chat.completions.create(
-            buildChatCompletionParams({
-                model,
-                messages: [
-                    {
-                        role: "system",
-                        content: systemContent,
-                    },
-                    {
-                        role: "user",
-                        content: prompt,
-                    },
-                ],
-                temperature: 0.7,
-                maxTokens: 50, // Titles should be short
-            }),
-        );
+        const response = await openai.chat.completions
+            .create(
+                buildChatCompletionParams({
+                    model,
+                    messages: [
+                        {
+                            role: "system",
+                            content: systemContent,
+                        },
+                        {
+                            role: "user",
+                            content: prompt,
+                        },
+                    ],
+                    temperature: 0.7,
+                    maxTokens: 50, // Titles should be short
+                }),
+            )
+            .catch((error: unknown) => {
+                logProviderError(
+                    { request: "title", provider: credentials.provider, model },
+                    error,
+                );
+                throw error;
+            });
 
         const title = response.choices[0]?.message?.content?.trim() || null;
 
@@ -158,7 +167,9 @@ export async function generateTitleFromTranscription(
 
         return cleanedTitle || null;
     } catch (error) {
-        console.error("Error generating title:", error);
+        if (!(error instanceof APIError)) {
+            console.error("Error generating title:", error);
+        }
         return null;
     }
 }

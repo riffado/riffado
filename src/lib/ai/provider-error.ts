@@ -1,4 +1,4 @@
-import type { APIError } from "openai";
+import { APIError } from "openai";
 
 const MODEL_UNAVAILABLE_CODES: ReadonlySet<string> = new Set([
     "model_not_found",
@@ -27,4 +27,67 @@ export function isModelUnavailableError(error: APIError): boolean {
         (error.status === 400 || error.status === 404) &&
         MODEL_UNAVAILABLE_MESSAGE.test(error.message ?? "")
     );
+}
+
+const CODE = /^(?:[a-z][a-z0-9_]{0,63}|[A-Z][A-Za-z]{0,63}|\d{1,6})$/;
+const PARAM = /^[a-z][a-z0-9_.[\]]{0,99}$/;
+const REQUEST_ID = /^[\w-]{1,100}$/;
+const NETWORK_CODE = /^[A-Z][A-Z0-9_]{0,63}$/;
+
+function identifier(
+    name: string,
+    value: unknown,
+    pattern: RegExp,
+): string | null {
+    if (value === undefined || value === null || value === "") return null;
+    const text = String(value);
+    return `${name}=${pattern.test(text) ? text : "(omitted)"}`;
+}
+
+function networkCode(error: APIError): unknown {
+    const cause = error.cause as
+        | { code?: unknown; cause?: { code?: unknown } }
+        | undefined;
+    return cause?.code ?? cause?.cause?.code;
+}
+
+/**
+ * The fields of a provider error that identify the failure. Never the
+ * message, body or headers: a provider can quote the prompt or part of the
+ * key in them. Values that don't look like identifiers are left out.
+ */
+function describeProviderError(error: APIError): string {
+    return [
+        error.status === undefined ? "no response" : `status=${error.status}`,
+        identifier("type", error.type, CODE),
+        identifier("code", error.code, CODE),
+        identifier("param", error.param, PARAM),
+        identifier("request_id", error.requestID, REQUEST_ID),
+        identifier("cause", networkCode(error), NETWORK_CODE),
+    ]
+        .filter((part) => part !== null)
+        .join(" ");
+}
+
+/** Log a failed summary or title request, if `error` came from the provider. */
+export function logProviderError(
+    call: { request: "summary" | "title"; provider: string; model: string },
+    error: unknown,
+): void {
+    if (!(error instanceof APIError)) return;
+    const provider = JSON.stringify(call.provider.slice(0, 60));
+    const model = JSON.stringify(call.model.slice(0, 100));
+    console.error(
+        `[ai] ${call.request} request failed: ${describeProviderError(error)} provider=${provider} model=${model}`,
+    );
+}
+
+/**
+ * What to log or report for `error`. A provider error is replaced by one
+ * without its message, body and headers; anything else is returned as is.
+ */
+export function toLoggableError(error: unknown): unknown {
+    return error instanceof APIError
+        ? new Error(`AI provider error: ${describeProviderError(error)}`)
+        : error;
 }

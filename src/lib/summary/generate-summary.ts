@@ -9,6 +9,7 @@ import {
 } from "@/db/schema";
 import { buildChatCompletionParams } from "@/lib/ai/chat-completion-params";
 import { resolveChatModel } from "@/lib/ai/chat-model";
+import { logProviderError } from "@/lib/ai/provider-error";
 import { supportsEnhancement } from "@/lib/ai/provider-presets";
 import {
     getAiOutputLanguageDirective,
@@ -227,17 +228,25 @@ export async function generateSummaryForRecording(
         ? `${baseSystem} ${languageDirective}`
         : baseSystem;
 
-    const response = await openai.chat.completions.create(
-        buildChatCompletionParams({
-            model,
-            messages: [
-                { role: "system", content: systemContent },
-                { role: "user", content: prompt },
-            ],
-            temperature: 0.5,
-            maxTokens: 2000,
-        }),
-    );
+    const response = await openai.chat.completions
+        .create(
+            buildChatCompletionParams({
+                model,
+                messages: [
+                    { role: "system", content: systemContent },
+                    { role: "user", content: prompt },
+                ],
+                temperature: 0.5,
+                maxTokens: 2000,
+            }),
+        )
+        .catch((error: unknown) => {
+            logProviderError(
+                { request: "summary", provider: credentials.provider, model },
+                error,
+            );
+            throw error;
+        });
 
     const rawContent = response.choices[0]?.message?.content?.trim() || "";
 

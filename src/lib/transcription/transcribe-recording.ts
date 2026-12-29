@@ -9,6 +9,7 @@ import {
     userSettings,
 } from "@/db/schema";
 import { generateTitleFromTranscription } from "@/lib/ai/generate-title";
+import { toLoggableError } from "@/lib/ai/provider-error";
 import { findPreset, getTranscriptionStyle } from "@/lib/ai/provider-presets";
 import { decrypt } from "@/lib/encryption";
 import { decryptText, encryptText } from "@/lib/encryption/fields";
@@ -769,7 +770,7 @@ async function transcribeRecordingInner(
                 } catch (error) {
                     console.error(
                         `Auto-summarize failed for recording ${recordingId}:`,
-                        error,
+                        toLoggableError(error),
                     );
                     await emitEvent("summary.failed", userId, recordingId, {
                         error:
