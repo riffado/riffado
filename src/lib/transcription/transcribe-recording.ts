@@ -10,7 +10,10 @@ import {
 } from "@/db/schema";
 import { generateTitleFromTranscription } from "@/lib/ai/generate-title";
 import { requireBaseURL } from "@/lib/ai/openai-address";
-import { toLoggableError } from "@/lib/ai/provider-error";
+import {
+    MODEL_UNAVAILABLE_TEXT,
+    toLoggableError,
+} from "@/lib/ai/provider-error";
 import {
     findPreset,
     getTranscriptionStyle,
@@ -48,6 +51,7 @@ import {
 } from "@/lib/transcription/elevenlabs-transcribe";
 import {
     classifyTranscribeError,
+    isTranscriptionModelUnavailable,
     type TranscribeFailureKind,
 } from "@/lib/transcription/failure-kind";
 import {
@@ -70,6 +74,7 @@ export type TranscribeErrorCode =
     | "RECORDING_NOT_FOUND"
     | "NO_TRANSCRIPTION_PROVIDER"
     | "AI_PROVIDER_ADDRESS_MISSING"
+    | "AI_MODEL_UNAVAILABLE"
     | "RECORDING_DELETED"
     | "HOSTED_LOCKED_OUT"
     | "MYNAH_BUDGET_EXHAUSTED"
@@ -814,21 +819,19 @@ async function transcribeRecordingInner(
                 errorCode: "MYNAH_BUDGET_EXHAUSTED",
             };
         }
-        if (
-            error instanceof AppError &&
-            error.code === ErrorCode.AI_PROVIDER_ADDRESS_MISSING
-        ) {
+        console.error("Error transcribing recording:", error);
+        const failure = classifyTranscribeError(error);
+        const problem = usedManaged ? null : providerSetupProblem(error);
+        if (problem) {
             await emitEvent("transcription.failed", userId, recordingId, {
-                error: error.message,
+                error: problem.error,
             });
             return {
                 success: false,
-                error: error.message,
-                errorCode: "AI_PROVIDER_ADDRESS_MISSING",
+                ...problem,
+                providerStatus: failure.status,
             };
         }
-        console.error("Error transcribing recording:", error);
-        const failure = classifyTranscribeError(error);
         if (error instanceof ElevenLabsFileTooLargeError) {
             await emitEvent("transcription.failed", userId, recordingId, {
                 error: error.message,
@@ -858,6 +861,28 @@ async function transcribeRecordingInner(
             managedProvider: usedManaged,
         };
     }
+}
+
+/** A failure the user fixes on the provider in Settings, with its message. */
+function providerSetupProblem(
+    error: unknown,
+): Required<Pick<TranscribeResult, "error" | "errorCode">> | null {
+    if (
+        error instanceof AppError &&
+        error.code === ErrorCode.AI_PROVIDER_ADDRESS_MISSING
+    ) {
+        return {
+            error: error.message,
+            errorCode: "AI_PROVIDER_ADDRESS_MISSING",
+        };
+    }
+    if (isTranscriptionModelUnavailable(error)) {
+        return {
+            error: MODEL_UNAVAILABLE_TEXT,
+            errorCode: "AI_MODEL_UNAVAILABLE",
+        };
+    }
+    return null;
 }
 
 function isMynahBudgetExhausted(error: unknown): boolean {

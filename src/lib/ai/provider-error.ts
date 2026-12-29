@@ -10,6 +10,16 @@ const MODEL_UNAVAILABLE_CODES: ReadonlySet<string> = new Set([
 const MODEL_UNAVAILABLE_MESSAGE =
     /\bmodel\b[\s\S]{0,200}?(?:does not exist|not found|(?:is|has been) (?:deprecated|decommissioned|retired|shut down)|no longer (?:available|supported))|is not a valid model id|no endpoints found for /i;
 
+/** What the user is told when {@link isModelUnavailableError} is true. */
+export const MODEL_UNAVAILABLE_TEXT =
+    "The AI provider doesn't offer this model. It may have been retired. Choose another model in Settings.";
+
+/** Google's `status` for a 404, where a chat request only names the model. */
+function isGoogleNotFound(error: APIError): boolean {
+    const body = error.error as { status?: unknown } | undefined;
+    return error.status === 404 && body?.status === "NOT_FOUND";
+}
+
 /**
  * Whether a provider refused the request because it doesn't offer the
  * model: mistyped, retired, or not open to this key. OpenAI-compatible
@@ -23,6 +33,7 @@ export function isModelUnavailableError(error: APIError): boolean {
     ) {
         return true;
     }
+    if (isGoogleNotFound(error)) return true;
     return (
         (error.status === 400 || error.status === 404) &&
         MODEL_UNAVAILABLE_MESSAGE.test(error.message ?? "")

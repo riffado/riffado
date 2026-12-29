@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { APIError as OpenAIAPIError } from "openai";
 import {
     isModelUnavailableError,
+    MODEL_UNAVAILABLE_TEXT,
     toLoggableError,
 } from "@/lib/ai/provider-error";
 import { captureServerException } from "@/lib/posthog-server";
@@ -233,7 +234,7 @@ export function mapErrorToAppError(error: unknown): AppError {
         if (isModelUnavailableError(error)) {
             return new AppError(
                 ErrorCode.AI_MODEL_UNAVAILABLE,
-                "The AI provider doesn't offer this model. It may have been retired. Choose another model in Settings.",
+                MODEL_UNAVAILABLE_TEXT,
                 400,
             );
         }

@@ -22,6 +22,7 @@ const USER_CAUSED_ERROR_CODES: ReadonlySet<TranscribeErrorCode> = new Set([
     "FILE_TOO_LARGE",
     "NO_TRANSCRIPTION_PROVIDER",
     "AI_PROVIDER_ADDRESS_MISSING",
+    "AI_MODEL_UNAVAILABLE",
     "RECORDING_NOT_FOUND",
     "RECORDING_DELETED",
 ]);
@@ -143,10 +144,10 @@ export function noteAutoTranscribeOutcome(
  * Record one auto-transcribe attempt for the `auto-transcribe` status job.
  * `result` is null when the attempt threw. A success counts only when a
  * transcript was produced; failures the user caused (lapsed plan, used-up
- * Mynah budget, file too large, no provider or no address for it,
- * recording deleted, or their own provider rejecting their key with
- * 401/403) are not recorded. A 401/403 from the managed provider is our
- * service token being refused and is recorded.
+ * Mynah budget, file too large, no provider or no address for it, a model
+ * it doesn't offer, recording deleted, or their own provider rejecting
+ * their key with 401/403) are not recorded. A 401/403 from the managed
+ * provider is our service token being refused and is recorded.
  */
 export function recordAutoTranscribeStatus(
     result: Pick<
