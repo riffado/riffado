@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
+import { useFlushOnLeave } from "@/hooks/use-flush-on-leave";
 import { toast } from "@/lib/toast";
 
 export function useSettings() {
@@ -10,13 +11,17 @@ export function useSettings() {
     );
 
     const saveSettings = useCallback(
-        async (updates: Record<string, unknown>) => {
+        async (
+            updates: Record<string, unknown>,
+            options?: { keepalive?: boolean },
+        ) => {
             try {
                 setIsSavingSettings(true);
                 const response = await fetch("/api/settings/user", {
                     method: "PUT",
                     headers: { "Content-Type": "application/json" },
                     body: JSON.stringify(updates),
+                    keepalive: options?.keepalive,
                 });
 
                 if (!response.ok) {
@@ -36,7 +41,7 @@ export function useSettings() {
         clearTimeout(saveTimeoutRef.current);
         const updates = pendingUpdatesRef.current;
         pendingUpdatesRef.current = undefined;
-        if (updates) saveSettings(updates).catch(() => {});
+        if (updates) saveSettings(updates, { keepalive: true }).catch(() => {});
     }, [saveSettings]);
 
     const debouncedSave = (updates: Record<string, unknown>, delay = 500) => {
@@ -48,7 +53,7 @@ export function useSettings() {
         saveTimeoutRef.current = setTimeout(flushPendingSave, delay);
     };
 
-    useEffect(() => flushPendingSave, [flushPendingSave]);
+    useFlushOnLeave(flushPendingSave);
 
     return {
         isLoadingSettings,

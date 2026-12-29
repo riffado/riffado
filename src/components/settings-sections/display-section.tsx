@@ -16,6 +16,7 @@ import {
     SelectItem,
     SelectValue,
 } from "@/components/ui/select";
+import { useFlushOnLeave } from "@/hooks/use-flush-on-leave";
 import { useSettings } from "@/hooks/use-settings";
 import { type Theme, useSavedTheme } from "@/hooks/use-theme";
 import { toast } from "@/lib/toast";
@@ -90,12 +91,13 @@ export function DisplaySection() {
         fetchSettings();
     }, [setIsLoadingSettings]);
 
-    useEffect(() => {
-        return () => {
-            clearTimeout(saveTimeoutRef.current);
-            pendingSaveRef.current?.();
-        };
-    }, []);
+    const flushPendingSave = () => {
+        clearTimeout(saveTimeoutRef.current);
+        const save = pendingSaveRef.current;
+        pendingSaveRef.current = undefined;
+        save?.();
+    };
+    useFlushOnLeave(flushPendingSave);
 
     const handleDisplaySettingChange = async (
         updates: {
@@ -130,6 +132,7 @@ export function DisplaySection() {
                     method: "PUT",
                     headers: { "Content-Type": "application/json" },
                     body: JSON.stringify(updates),
+                    keepalive: true,
                 });
 
                 if (!response.ok) {
@@ -160,10 +163,7 @@ export function DisplaySection() {
         if (debounceMs) {
             clearTimeout(saveTimeoutRef.current);
             pendingSaveRef.current = performSave;
-            saveTimeoutRef.current = setTimeout(() => {
-                pendingSaveRef.current = undefined;
-                performSave();
-            }, debounceMs);
+            saveTimeoutRef.current = setTimeout(flushPendingSave, debounceMs);
         } else {
             performSave();
         }

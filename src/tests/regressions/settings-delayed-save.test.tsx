@@ -2,7 +2,7 @@
  * @vitest-environment jsdom
  *
  * Settings saved after a short delay were dropped when another change came
- * in before the delay ended, or when the page closed.
+ * in before the delay ended, or when the page or the tab closed.
  */
 
 import {
@@ -13,13 +13,16 @@ import {
     waitFor,
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { DisplaySection } from "@/components/settings-sections/display-section";
 import { NotificationsSection } from "@/components/settings-sections/notifications-section";
 import { PlaybackSection } from "@/components/settings-sections/playback-section";
 
 let saved: Record<string, unknown> = {};
+let saves: RequestInit[] = [];
 
 beforeEach(() => {
     saved = {};
+    saves = [];
     global.ResizeObserver = class {
         observe() {}
         unobserve() {}
@@ -28,6 +31,7 @@ beforeEach(() => {
     vi.spyOn(global, "fetch").mockImplementation((_input, init) => {
         if (init?.method === "PUT") {
             Object.assign(saved, JSON.parse(String(init.body)));
+            saves.push(init);
         }
         return Promise.resolve(new Response("{}"));
     });
@@ -81,5 +85,43 @@ describe("settings saved after a delay", () => {
         unmount();
 
         expect(saved).toEqual({ defaultVolume: 76 });
+    });
+
+    it.each([
+        [
+            "a notification setting",
+            NotificationsSection,
+            async () =>
+                fireEvent.click((await screen.findAllByRole("switch"))[0]),
+            { browserNotifications: false },
+        ],
+        [
+            "the volume",
+            PlaybackSection,
+            async () =>
+                fireEvent.keyDown(await screen.findByRole("slider"), {
+                    key: "ArrowRight",
+                }),
+            { defaultVolume: 76 },
+        ],
+        [
+            "the recordings per page",
+            DisplaySection,
+            async () =>
+                fireEvent.change(await screen.findByRole("spinbutton"), {
+                    target: { value: "25" },
+                }),
+            { itemsPerPage: 25 },
+        ],
+    ])("saves %s once when the tab closes at once", async (_, Section, change, expected) => {
+        const { unmount } = render(<Section />);
+        await change();
+        fireEvent(window, new Event("pagehide"));
+
+        expect(saved).toEqual(expected);
+        expect(saves[0].keepalive).toBe(true);
+
+        unmount();
+        expect(saves).toHaveLength(1);
     });
 });
