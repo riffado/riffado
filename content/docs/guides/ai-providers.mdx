@@ -159,8 +159,8 @@ recordings or an upgrade to a premium model can add up. Two safeguards:
   loop there.
 - **Pick the cheap model.** The endpoint reuses the user's enhancement
   provider (or falls back to the transcription provider). If the
-  configured default model id contains `whisper` (i.e. the user only
-  set up a transcription provider) or is empty, the summary call substitutes a
+  configured default model only transcribes (its id contains `whisper`,
+  `transcribe` or `parakeet`) or is empty, the summary call substitutes a
   cheap provider-appropriate chat model so the request doesn't 404
   against the audio endpoint:
 

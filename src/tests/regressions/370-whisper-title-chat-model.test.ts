@@ -138,6 +138,30 @@ describe("resolveChatModel", () => {
         );
     });
 
+    it.each([
+        ["OpenAI", null, "gpt-4o-transcribe", "gpt-6-luna"],
+        ["OpenAI", null, "gpt-4o-mini-transcribe", "gpt-6-luna"],
+        ["OpenAI", null, "gpt-4o-transcribe-diarize", "gpt-6-luna"],
+        [
+            "OpenRouter",
+            openRouter.baseUrl,
+            "openai/gpt-4o-transcribe",
+            "openai/gpt-6-luna",
+        ],
+        [
+            "Together AI",
+            together.baseUrl,
+            "nvidia/parakeet-tdt-0.6b-v3",
+            "Qwen/Qwen3.5-9B",
+        ],
+        ["Google Gemini", null, "gemini-transcribe-1", "gemini-3.5-flash-lite"],
+        ["Groq", groq.baseUrl, "Whisper-Large-V3", "openai/gpt-oss-20b"],
+    ])("swaps other transcription-only models too (%s, %s, %s)", (provider, baseUrl, defaultModel, expected) => {
+        expect(resolveChatModel({ provider, baseUrl, defaultModel })).toBe(
+            expected,
+        );
+    });
+
     it("falls back to the default chat model when no model is set", () => {
         expect(
             resolveChatModel({
