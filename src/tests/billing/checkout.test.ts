@@ -786,10 +786,14 @@ describe("startSubscriptionCheckout", () => {
             stripeMock.checkout.sessions.retrieve.mockResolvedValue({
                 id: "cs_open",
                 status: "open",
+                created: 200,
                 url: "https://checkout.stripe.com/cs_open",
             });
             stripeMock.checkout.sessions.list.mockResolvedValue({
-                data: [{ id: "cs_open" }, { id: "cs_other_tab" }],
+                data: [
+                    { id: "cs_open", created: 200 },
+                    { id: "cs_other_tab", created: 100 },
+                ],
             });
 
             const result = await startSubscriptionCheckout({
@@ -808,6 +812,121 @@ describe("startSubscriptionCheckout", () => {
                 queriesMock.releaseFoundingMemberReservation,
             ).not.toHaveBeenCalled();
             expect(stripeMock.checkout.sessions.create).not.toHaveBeenCalled();
+        });
+
+        it("leaves the annual page open when both are submitted at once", async () => {
+            queriesMock.createFoundingMemberReservation.mockResolvedValue({
+                kind: "already_reserved",
+                existing: {
+                    id: "fmr_1",
+                    stripeCheckoutSessionId: "cs_founding",
+                },
+            });
+            const sessions = new Map([
+                ["cs_founding", { status: "open", created: 100 }],
+            ]);
+            const read = (id: string) => ({
+                id,
+                url: `https://checkout.stripe.com/${id}`,
+                ...sessions.get(id),
+            });
+            stripeMock.checkout.sessions.create.mockImplementation(async () => {
+                sessions.set("cs_annual", { status: "open", created: 200 });
+                return read("cs_annual");
+            });
+            let listed = 0;
+            let bothListed = () => {};
+            const barrier = new Promise<void>((resolve) => {
+                bothListed = resolve;
+            });
+            stripeMock.checkout.sessions.list.mockImplementation(async () => {
+                listed += 1;
+                if (listed === 2) bothListed();
+                await barrier;
+                return {
+                    data: [...sessions.keys()]
+                        .map(read)
+                        .filter(({ status }) => status === "open"),
+                };
+            });
+            stripeMock.checkout.sessions.expire.mockImplementation(
+                async (id: string) => {
+                    const session = sessions.get(id);
+                    if (session?.status !== "open") throw new Error("not open");
+                    session.status = "expired";
+                },
+            );
+            stripeMock.checkout.sessions.retrieve.mockImplementation(
+                async (id: string) => read(id),
+            );
+
+            const [monthly, annual] = await Promise.allSettled([
+                startSubscriptionCheckout({ ...baseInput, interval: "month" }),
+                startSubscriptionCheckout({ ...baseInput, interval: "year" }),
+            ]);
+
+            expect(annual).toMatchObject({
+                status: "fulfilled",
+                value: { sessionId: "cs_annual" },
+            });
+            expect(monthly).toMatchObject({
+                status: "rejected",
+                reason: { code: "checkout_in_progress" },
+            });
+            expect(read("cs_annual").status).toBe("open");
+            expect(read("cs_founding").status).toBe("expired");
+        });
+
+        describe("when the page to reopen changes during the request", () => {
+            beforeEach(() => {
+                queriesMock.createFoundingMemberReservation.mockResolvedValue({
+                    kind: "already_reserved",
+                    existing: {
+                        id: "fmr_1",
+                        stripeCheckoutSessionId: "cs_open",
+                    },
+                });
+                stripeMock.checkout.sessions.retrieve.mockResolvedValueOnce({
+                    id: "cs_open",
+                    status: "open",
+                    created: 100,
+                    url: "https://checkout.stripe.com/cs_open",
+                });
+            });
+
+            it("doesn't send the user to it once it has closed", async () => {
+                stripeMock.checkout.sessions.retrieve.mockResolvedValue({
+                    id: "cs_open",
+                    status: "expired",
+                    created: 100,
+                    url: null,
+                });
+
+                await expect(
+                    startSubscriptionCheckout(baseInput),
+                ).rejects.toMatchObject({ code: "checkout_in_progress" });
+            });
+
+            it("says the user is subscribed once it has been paid", async () => {
+                stripeMock.checkout.sessions.retrieve.mockResolvedValue({
+                    id: "cs_open",
+                    status: "complete",
+                    created: 100,
+                    url: null,
+                });
+                stripeMock.checkout.sessions.expire.mockRejectedValue(
+                    new Error("not open"),
+                );
+                stripeMock.subscriptions.list
+                    .mockResolvedValueOnce({ data: [] })
+                    .mockResolvedValue({
+                        data: [{ id: "sub_paid", status: "active" }],
+                    });
+
+                await expect(
+                    startSubscriptionCheckout(baseInput),
+                ).rejects.toMatchObject({ code: "already_subscribed" });
+            });
         });
 
         it("still errors when the still-open prior session has no URL to reopen", async () => {

@@ -33,6 +33,7 @@ Pro-granting status defensively, but in practice a live subscription means paid.
    expires the customer's other open ones and checks Stripe again for a live
    subscription. Of two submits at the same instant, the one with the newest
    Session wins and the other gets a "checkout already in progress" error.
+   Reopening a founding Session that is still open follows the same rule.
 2. **Webhook inbox** — `stripe_webhook_events(event_id)` stores every verified
    Stripe event as `pending` before the route acknowledges it. A worker claims
    rows as `processing`, then marks them `completed` or retries failures with

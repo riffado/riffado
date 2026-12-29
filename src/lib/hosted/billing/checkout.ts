@@ -47,15 +47,14 @@ export class CheckoutPreconditionError extends Error {
 
 /**
  * Resuming an existing, still-open Checkout Session rather than blocking
- * the user with an error. Carries the prior session's own URL/id so the
- * caller can just send the user back into the same Checkout flow instead
- * of surfacing "a checkout is already in progress".
+ * the user with an error. Carries the prior session so the caller can just
+ * send the user back into the same Checkout flow instead of surfacing "a
+ * checkout is already in progress".
  */
 export class CheckoutInProgressError extends CheckoutPreconditionError {
     constructor(
         message: string,
-        readonly existingCheckoutUrl: string | null,
-        readonly existingSessionId: string,
+        readonly existingSession: Stripe.Checkout.Session,
     ) {
         super(message, "checkout_in_progress");
         this.name = "CheckoutInProgressError";
@@ -168,18 +167,10 @@ export async function startSubscriptionCheckout(
         if (error instanceof CheckoutInProgressError) {
             // Reuse the still-open prior session instead of erroring: resume
             // the same Checkout the user already started.
-            if (!error.existingCheckoutUrl) {
+            if (!error.existingSession.url) {
                 throw error;
             }
-            const others = await listOtherOpenCheckouts(
-                input.userId,
-                error.existingSessionId,
-            );
-            for (const { id } of others) await expireCheckout(id);
-            return {
-                checkoutUrl: error.existingCheckoutUrl,
-                sessionId: error.existingSessionId,
-            };
+            return resumeCheckout(input.userId, error.existingSession);
         }
         throw error;
     }
@@ -303,10 +294,38 @@ export async function syncPaidSubscription(userId: string): Promise<boolean> {
 }
 
 /**
+ * Send the user back to a Session they opened earlier. It can be closed or
+ * paid while this request runs, so it is read again before its URL is used.
+ */
+async function resumeCheckout(
+    userId: string,
+    session: Stripe.Checkout.Session,
+): Promise<StartCheckoutResult> {
+    try {
+        await supersedeOpenCheckouts(userId, session);
+        await refuseIfSubscribed(userId);
+    } catch (error) {
+        if (error instanceof CheckoutPreconditionError) {
+            await expireCheckout(session.id);
+        }
+        throw error;
+    }
+
+    const current = await getStripe().checkout.sessions.retrieve(session.id);
+    if (current.status !== "open" || !current.url) {
+        throw new CheckoutPreconditionError(
+            "A checkout for this account is already in progress",
+            "checkout_in_progress",
+        );
+    }
+    return { checkoutUrl: current.url, sessionId: current.id };
+}
+
+/**
  * Every open Checkout Session can be paid, so a user with two of them (two
  * tabs, or monthly then annual) could end up with two subscriptions. Must
- * run after `session` is created: whichever request comes last then sees
- * all the others. The newest session wins and an older one's request backs
+ * run after `session` exists: whichever request comes last then sees all
+ * the others. The newest session wins and an older one's request backs
  * out, so two simultaneous submits can't close each other.
  */
 async function supersedeOpenCheckouts(
@@ -600,8 +619,7 @@ async function reserveFoundingSlot(input: {
             // that same session instead of blocking with an error.
             throw new CheckoutInProgressError(
                 "A checkout for this account is already in progress",
-                priorSession.url,
-                priorSession.id,
+                priorSession,
             );
         }
 
