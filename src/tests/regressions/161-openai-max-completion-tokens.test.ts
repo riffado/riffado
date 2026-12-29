@@ -169,7 +169,6 @@ describe("buildChatCompletionParams — picks the right token-limit param", () =
     it.each([
         "openai/gpt-5.4-pro",
         "openai/gpt-6-luna-pro:batch",
-        "openai/gpt-5.2-chat",
         "o1-mini",
     ])("leaves the effort of %s to the provider", (model) => {
         expect(
@@ -180,6 +179,22 @@ describe("buildChatCompletionParams — picks the right token-limit param", () =
                 maxTokens: 50,
             }),
         ).toEqual({ model, messages, max_completion_tokens: 50 + 25_000 });
+    });
+
+    it.each([
+        "gpt-5-chat-latest",
+        "gpt-5.1-chat-latest",
+        "gpt-5.3-chat-latest",
+        "openai/gpt-5.2-chat",
+    ])("keeps %s within its 16,384 output tokens", (model) => {
+        expect(
+            buildChatCompletionParams({
+                model,
+                messages,
+                temperature: 0.5,
+                maxTokens: 2000,
+            }),
+        ).toEqual({ model, messages, max_completion_tokens: 16_384 });
     });
 
     it.each([

@@ -14,6 +14,10 @@ const NO_REASONING_BY_DEFAULT: ReadonlySet<string> = new Set([
 /** Variants that don't take `reasoning_effort: "low"`. */
 const FIXED_EFFORT_VARIANT = /-(?:pro|chat)(?=$|[-:])|^o1-(?:mini|preview)/;
 
+/** ChatGPT snapshots such as `gpt-5.2-chat-latest`. */
+const CHAT_VARIANT = /-chat(?=$|[-:])/;
+
+const CHAT_VARIANT_MAX_OUTPUT_TOKENS = 16_384;
 const LOW_EFFORT_TOKEN_BUDGET = 4096;
 const FIXED_EFFORT_TOKEN_BUDGET = 25_000;
 
@@ -58,10 +62,13 @@ export function buildChatCompletionParams(args: {
         };
     }
     if (FIXED_EFFORT_VARIANT.test(model.toLowerCase())) {
+        const limit = maxTokens + FIXED_EFFORT_TOKEN_BUDGET;
         return {
             model,
             messages,
-            max_completion_tokens: maxTokens + FIXED_EFFORT_TOKEN_BUDGET,
+            max_completion_tokens: CHAT_VARIANT.test(model.toLowerCase())
+                ? Math.min(limit, CHAT_VARIANT_MAX_OUTPUT_TOKENS)
+                : limit,
         };
     }
     if (NO_REASONING_BY_DEFAULT.has(family)) {
