@@ -91,7 +91,7 @@ it("gives GPT-6.2 Sol room to reason before generating a title", async () => {
         model: "gpt-6.2-sol",
         messages: expect.any(Array),
         reasoning_effort: "low",
-        max_completion_tokens: 1074,
+        max_completion_tokens: 4146,
     });
 });
 

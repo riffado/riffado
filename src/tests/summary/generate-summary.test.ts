@@ -131,7 +131,7 @@ it("generates a summary using GPT-6.2 Sol with compatible request options", asyn
         model: "gpt-6.2-sol",
         messages: expect.any(Array),
         reasoning_effort: "low",
-        max_completion_tokens: 3024,
+        max_completion_tokens: 6096,
     });
 });
 

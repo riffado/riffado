@@ -33,6 +33,10 @@ describe("usesMaxCompletionTokens — model-name detection", () => {
         ["GPT-5-mini", true],
         ["gpt-6.2-sol", true],
         ["GPT-6.2-ASTRA", true],
+        ["gpt-6-luna", true],
+        ["gpt-6.1-terra", true],
+        ["openai/gpt-6-luna", true],
+        ["openai/gpt-6-luna:batch", true],
         ["o1", true],
         ["o1-mini", true],
         ["o3-mini", true],
@@ -42,6 +46,9 @@ describe("usesMaxCompletionTokens — model-name detection", () => {
         ["gpt-4.1", false],
         ["gpt-4.1-mini", false],
         ["gpt-3.5-turbo", false],
+        ["openai/gpt-4o-mini", false],
+        ["openai/gpt-oss-20b", false],
+        ["gpt-oss:20b", false],
         ["llama-3.1-8b-instant", false],
         ["meta-llama/Meta-Llama-3.1-8B-Instruct-Turbo", false],
     ])("model %s -> %s", (model, expected) => {
@@ -65,7 +72,7 @@ describe("buildChatCompletionParams — picks the right token-limit param", () =
         expect(
             (params as { max_completion_tokens?: number })
                 .max_completion_tokens,
-        ).toBe(2000);
+        ).toBeGreaterThan(2000);
         expect((params as { max_tokens?: number }).max_tokens).toBeUndefined();
     });
 
@@ -79,7 +86,7 @@ describe("buildChatCompletionParams — picks the right token-limit param", () =
         expect(
             (params as { max_completion_tokens?: number })
                 .max_completion_tokens,
-        ).toBe(4000);
+        ).toBeGreaterThan(4000);
         expect((params as { max_tokens?: number }).max_tokens).toBeUndefined();
     });
 
@@ -130,7 +137,61 @@ describe("buildChatCompletionParams — picks the right token-limit param", () =
     });
 
     it.each([
+        "gpt-5",
+        "gpt-5-mini",
+        "gpt-5.5",
+        "gpt-5.6-luna",
+        "gpt-6-luna",
+        "gpt-6-sol",
+        "gpt-6-astra",
+        "gpt-6.1-terra",
+        "gpt-6.2-sol",
+        "gpt-6.3-astra",
+        "o3",
+        "o4-mini",
+        "openai/gpt-6-luna",
+    ])("sends %s low effort, no temperature and room to reason", (model) => {
+        expect(
+            buildChatCompletionParams({
+                model,
+                messages,
+                temperature: 0.7,
+                maxTokens: 50,
+            }),
+        ).toEqual({
+            model,
+            messages,
+            reasoning_effort: "low",
+            max_completion_tokens: 50 + 4096,
+        });
+    });
+
+    it.each([
+        "openai/gpt-5.4-pro",
+        "openai/gpt-6-luna-pro:batch",
+        "openai/gpt-5.2-chat",
+        "o1-mini",
+    ])("leaves the effort of %s to the provider", (model) => {
+        expect(
+            buildChatCompletionParams({
+                model,
+                messages,
+                temperature: 0.7,
+                maxTokens: 50,
+            }),
+        ).toEqual({ model, messages, max_completion_tokens: 50 + 25_000 });
+    });
+
+    it.each([
+        ["gpt-5.1", { max_completion_tokens: 2000 }],
+        ["gpt-5.2", { max_completion_tokens: 2000 }],
         ["gpt-5.4", { max_completion_tokens: 2000 }],
+        ["gpt-5.4-mini", { max_completion_tokens: 2000 }],
+        ["gpt-4o-mini", { max_tokens: 2000 }],
+        ["openai/gpt-4o-mini", { max_tokens: 2000 }],
+        ["openai/gpt-oss-20b", { max_tokens: 2000 }],
+        ["google/gemini-2.5-flash-lite", { max_tokens: 2000 }],
+        ["llama-3.1-8b-instant", { max_tokens: 2000 }],
         ["qwen3:4b", { max_tokens: 2000 }],
     ])("keeps the existing request options for %s", (model, tokenLimit) => {
         expect(

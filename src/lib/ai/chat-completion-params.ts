@@ -1,28 +1,40 @@
 import type { ChatCompletionCreateParamsNonStreaming } from "openai/resources/chat/completions";
 
-const GPT_6_2_PREFIX = "gpt-6.2-";
-const GPT_6_2_REASONING_TOKEN_BUDGET = 1024;
-const MAX_COMPLETION_TOKENS_PREFIXES = [
-    "gpt-5",
-    GPT_6_2_PREFIX,
-    "o1",
-    "o3",
-    "o4",
-] as const;
+/** OpenAI's reasoning families, with or without OpenRouter's `openai/` prefix. */
+const REASONING_FAMILY =
+    /^(?:openai\/)?(o[134]|gpt-(?:[5-9]|\d{2,})(?:\.\d+)?)(?=$|[-:])/;
+
+/** Families whose default effort is `none`, where `temperature` is accepted. */
+const NO_REASONING_BY_DEFAULT: ReadonlySet<string> = new Set([
+    "gpt-5.1",
+    "gpt-5.2",
+    "gpt-5.4",
+]);
+
+/** Variants that don't take `reasoning_effort: "low"`. */
+const FIXED_EFFORT_VARIANT = /-(?:pro|chat)(?=$|[-:])|^o1-(?:mini|preview)/;
+
+const LOW_EFFORT_TOKEN_BUDGET = 4096;
+const FIXED_EFFORT_TOKEN_BUDGET = 25_000;
+
+function reasoningFamily(model: string): string | undefined {
+    return REASONING_FAMILY.exec(model.toLowerCase())?.[1];
+}
 
 /**
  * Whether the model uses OpenAI's `max_completion_tokens` parameter.
  */
 export function usesMaxCompletionTokens(model: string): boolean {
-    const m = model.toLowerCase();
-    return MAX_COMPLETION_TOKENS_PREFIXES.some((p) => m.startsWith(p));
+    return reasoningFamily(model) !== undefined;
 }
 
 /**
  * Build the parameter object passed to `openai.chat.completions.create`.
  *
- * GPT-6.2 rejects `temperature`. Its completion limit counts reasoning
- * tokens as well as visible output, so leave room for both.
+ * OpenAI's reasoning models reject `max_tokens`, and reject `temperature`
+ * while they reason. Their completion limit counts reasoning tokens as well
+ * as visible output, so `maxTokens` (the visible part) gets extra room on
+ * top. Every other model gets `max_tokens` and `temperature` unchanged.
  */
 export function buildChatCompletionParams(args: {
     model: string;
@@ -31,24 +43,30 @@ export function buildChatCompletionParams(args: {
     maxTokens: number;
 }): ChatCompletionCreateParamsNonStreaming {
     const { model, messages, temperature, maxTokens } = args;
+    const family = reasoningFamily(model);
 
-    if (model.toLowerCase().startsWith(GPT_6_2_PREFIX)) {
+    if (family === undefined) {
+        return { model, messages, temperature, max_tokens: maxTokens };
+    }
+    if (FIXED_EFFORT_VARIANT.test(model.toLowerCase())) {
         return {
             model,
             messages,
-            reasoning_effort: "low",
-            max_completion_tokens: maxTokens + GPT_6_2_REASONING_TOKEN_BUDGET,
+            max_completion_tokens: maxTokens + FIXED_EFFORT_TOKEN_BUDGET,
         };
     }
-
-    const base = {
+    if (NO_REASONING_BY_DEFAULT.has(family)) {
+        return {
+            model,
+            messages,
+            temperature,
+            max_completion_tokens: maxTokens,
+        };
+    }
+    return {
         model,
         messages,
-        temperature,
+        reasoning_effort: "low",
+        max_completion_tokens: maxTokens + LOW_EFFORT_TOKEN_BUDGET,
     };
-
-    if (usesMaxCompletionTokens(model)) {
-        return { ...base, max_completion_tokens: maxTokens };
-    }
-    return { ...base, max_tokens: maxTokens };
 }
