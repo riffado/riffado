@@ -2,7 +2,8 @@
  * @vitest-environment jsdom
  *
  * "Recordings per page" rejected every keystroke outside 10 to 100, so no
- * number could be typed: the first digit is always below 10.
+ * number could be typed: the first digit is always below 10. Saving while
+ * typing isn't an option either, because 250 passes through 25.
  */
 
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
@@ -59,5 +60,24 @@ describe("recordings per page", () => {
         }
         unmount();
         expect(saved).toEqual({});
+    });
+
+    it("doesn't save the valid start of a number that ends out of range", async () => {
+        const { unmount } = render(<DisplaySection />);
+        const input = await field();
+        for (const value of ["2", "25", "250"]) type(input, value);
+        fireEvent.blur(input);
+        expect(input.value).toBe("50");
+        unmount();
+        expect(saved).toEqual({});
+    });
+
+    it("saves on Enter", async () => {
+        render(<DisplaySection />);
+        const input = await field();
+        type(input, "25");
+        fireEvent.keyDown(input, { key: "Enter" });
+        expect(saved).toEqual({ itemsPerPage: 25 });
+        expect(input.value).toBe("25");
     });
 });

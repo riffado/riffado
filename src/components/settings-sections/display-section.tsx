@@ -1,7 +1,7 @@
 "use client";
 
 import { useTheme as useNextTheme } from "next-themes";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { SettingsGroup } from "@/components/settings/section-header";
 import { SettingsSelectTrigger } from "@/components/settings/settings-select";
 import {
@@ -66,8 +66,6 @@ export function DisplaySection() {
     const [savedTheme, setSavedTheme] = useState<Theme>();
     const { theme = "system", setTheme } = useNextTheme();
     useSavedTheme(savedTheme);
-    const saveTimeoutRef = useRef<NodeJS.Timeout | undefined>(undefined);
-    const pendingSaveRef = useRef<(() => void) | undefined>(undefined);
 
     useEffect(() => {
         const fetchSettings = async () => {
@@ -91,23 +89,12 @@ export function DisplaySection() {
         fetchSettings();
     }, [setIsLoadingSettings]);
 
-    const flushPendingSave = () => {
-        clearTimeout(saveTimeoutRef.current);
-        const save = pendingSaveRef.current;
-        pendingSaveRef.current = undefined;
-        save?.();
-    };
-    useFlushOnLeave(flushPendingSave);
-
-    const handleDisplaySettingChange = async (
-        updates: {
-            dateTimeFormat?: string;
-            recordingListSortOrder?: string;
-            itemsPerPage?: number;
-            theme?: string;
-        },
-        debounceMs?: number,
-    ) => {
+    const handleDisplaySettingChange = async (updates: {
+        dateTimeFormat?: string;
+        recordingListSortOrder?: string;
+        itemsPerPage?: number;
+        theme?: string;
+    }) => {
         const previousValues: Record<string, unknown> = {};
         if (updates.dateTimeFormat !== undefined) {
             previousValues.dateTimeFormat = dateTimeFormat;
@@ -160,14 +147,22 @@ export function DisplaySection() {
             }
         };
 
-        if (debounceMs) {
-            clearTimeout(saveTimeoutRef.current);
-            pendingSaveRef.current = performSave;
-            saveTimeoutRef.current = setTimeout(flushPendingSave, debounceMs);
-        } else {
-            performSave();
+        performSave();
+    };
+
+    const commitItemsPerPage = () => {
+        const value = Number(itemsPerPageDraft);
+        setItemsPerPageDraft(undefined);
+        if (
+            Number.isInteger(value) &&
+            value >= 10 &&
+            value <= 100 &&
+            value !== itemsPerPage
+        ) {
+            handleDisplaySettingChange({ itemsPerPage: value });
         }
     };
+    useFlushOnLeave(commitItemsPerPage);
 
     return (
         <SettingsGroup
@@ -265,22 +260,13 @@ export function DisplaySection() {
                                 min={10}
                                 max={100}
                                 value={itemsPerPageDraft ?? itemsPerPage}
-                                onChange={(e) => {
-                                    setItemsPerPageDraft(e.target.value);
-                                    const value = parseInt(e.target.value, 10);
-                                    if (
-                                        !Number.isNaN(value) &&
-                                        value >= 10 &&
-                                        value <= 100
-                                    ) {
-                                        setItemsPerPage(value);
-                                        handleDisplaySettingChange(
-                                            { itemsPerPage: value },
-                                            500,
-                                        );
-                                    }
+                                onChange={(e) =>
+                                    setItemsPerPageDraft(e.target.value)
+                                }
+                                onBlur={commitItemsPerPage}
+                                onKeyDown={(e) => {
+                                    if (e.key === "Enter") commitItemsPerPage();
                                 }}
-                                onBlur={() => setItemsPerPageDraft(undefined)}
                                 className="squircle h-9.5 w-24 rounded-[var(--radius-control)] border-border text-right tabular-nums"
                             />
                         }
