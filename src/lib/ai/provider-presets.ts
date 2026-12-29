@@ -125,6 +125,40 @@ export function findPreset(name: string): ProviderPreset | undefined {
     return PROVIDER_PRESETS.find((p) => p.name === name);
 }
 
+function normalizeAddress(baseUrl: string): string | null {
+    try {
+        const { origin, pathname, search } = new URL(baseUrl.trim());
+        return `${origin}${pathname.replace(/\/+$/, "")}${search}`;
+    } catch {
+        return null;
+    }
+}
+
+function findPresetByAddress(
+    baseUrl: string | null,
+): ProviderPreset | undefined {
+    const address = baseUrl ? normalizeAddress(baseUrl) : null;
+    if (address === null) return undefined;
+    return PROVIDER_PRESETS.find(
+        (p) => p.baseUrl !== "" && normalizeAddress(p.baseUrl) === address,
+    );
+}
+
+/**
+ * A saved provider under the name of the service it really uses. Up to
+ * v0.7.1, picking another service while editing saved its address but kept
+ * the old name, so an "OpenAI" row can hold Groq's address. When the
+ * address is exactly another preset's, that preset's name wins. Custom
+ * providers, other names and any other address are returned unchanged.
+ */
+export function withActualService<
+    T extends { provider: string; baseUrl: string | null },
+>(row: T): T {
+    if (row.provider === "Custom" || !findPreset(row.provider)) return row;
+    const preset = findPresetByAddress(row.baseUrl);
+    return preset ? { ...row, provider: preset.name } : row;
+}
+
 export function isLocalPreset(name: string): boolean {
     return LOCAL_PRESET_NAMES.has(name);
 }

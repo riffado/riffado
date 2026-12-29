@@ -10,7 +10,10 @@ import {
 import { buildChatCompletionParams } from "@/lib/ai/chat-completion-params";
 import { resolveChatModel } from "@/lib/ai/chat-model";
 import { logProviderError } from "@/lib/ai/provider-error";
-import { supportsEnhancement } from "@/lib/ai/provider-presets";
+import {
+    supportsEnhancement,
+    withActualService,
+} from "@/lib/ai/provider-presets";
 import {
     getAiOutputLanguageDirective,
     getDefaultSummaryPromptConfig,
@@ -169,11 +172,12 @@ export async function generateSummaryForRecording(
     // back to any configured one. Transcription-only providers are skipped
     // in both picks: a stored enhancement default can predate that
     // restriction.
-    const userCredentials = await db
+    const credentialRows = await db
         .select()
         .from(apiCredentials)
         .where(eq(apiCredentials.userId, userId))
         .orderBy(apiCredentials.createdAt);
+    const userCredentials = credentialRows.map(withActualService);
 
     const credentials =
         userCredentials.find(

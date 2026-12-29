@@ -2,7 +2,10 @@ import { eq } from "drizzle-orm";
 import { APIError, OpenAI } from "openai";
 import { db } from "@/db";
 import { apiCredentials, userSettings } from "@/db/schema";
-import { supportsEnhancement } from "@/lib/ai/provider-presets";
+import {
+    supportsEnhancement,
+    withActualService,
+} from "@/lib/ai/provider-presets";
 import { decrypt } from "@/lib/encryption";
 import { decryptJsonField } from "@/lib/encryption/fields";
 import { buildChatCompletionParams } from "./chat-completion-params";
@@ -64,11 +67,12 @@ export async function generateTitleFromTranscription(
         // Prefer the enhancement-default provider, fall back to any
         // configured one. Transcription-only providers are skipped in both
         // picks: a stored enhancement default can predate that restriction.
-        const userCredentials = await db
+        const credentialRows = await db
             .select()
             .from(apiCredentials)
             .where(eq(apiCredentials.userId, userId))
             .orderBy(apiCredentials.createdAt);
+        const userCredentials = credentialRows.map(withActualService);
 
         const credentials =
             userCredentials.find(

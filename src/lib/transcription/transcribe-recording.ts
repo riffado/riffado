@@ -10,7 +10,11 @@ import {
 } from "@/db/schema";
 import { generateTitleFromTranscription } from "@/lib/ai/generate-title";
 import { toLoggableError } from "@/lib/ai/provider-error";
-import { findPreset, getTranscriptionStyle } from "@/lib/ai/provider-presets";
+import {
+    findPreset,
+    getTranscriptionStyle,
+    withActualService,
+} from "@/lib/ai/provider-presets";
 import { decrypt } from "@/lib/encryption";
 import { decryptText, encryptText } from "@/lib/encryption/fields";
 import { isHostedLockedOut } from "@/lib/entitlements";
@@ -413,6 +417,7 @@ async function transcribeRecordingInner(
             } else {
                 credentials = legacyDefaultCredentials;
             }
+            credentials = credentials && withActualService(credentials);
         }
 
         const runManagedTranscription = async () => {
