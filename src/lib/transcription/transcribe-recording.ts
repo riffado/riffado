@@ -9,6 +9,7 @@ import {
     userSettings,
 } from "@/db/schema";
 import { generateTitleFromTranscription } from "@/lib/ai/generate-title";
+import { requireBaseURL } from "@/lib/ai/openai-address";
 import { toLoggableError } from "@/lib/ai/provider-error";
 import {
     findPreset,
@@ -19,6 +20,7 @@ import { decrypt } from "@/lib/encryption";
 import { decryptText, encryptText } from "@/lib/encryption/fields";
 import { isHostedLockedOut } from "@/lib/entitlements";
 import { env } from "@/lib/env";
+import { AppError, ErrorCode } from "@/lib/errors";
 import { transcribeViaMynah } from "@/lib/hosted/transcription/mynah";
 import { createPlaudClient } from "@/lib/plaud/client-factory";
 import {
@@ -67,6 +69,7 @@ import { emitEvent } from "@/lib/webhooks/emit";
 export type TranscribeErrorCode =
     | "RECORDING_NOT_FOUND"
     | "NO_TRANSCRIPTION_PROVIDER"
+    | "AI_PROVIDER_ADDRESS_MISSING"
     | "RECORDING_DELETED"
     | "HOSTED_LOCKED_OUT"
     | "MYNAH_BUDGET_EXHAUSTED"
@@ -540,7 +543,7 @@ async function transcribeRecordingInner(
                 } else {
                     const openai = createTranscriptionClient({
                         apiKey,
-                        baseURL: credentials.baseUrl || undefined,
+                        baseURL: requireBaseURL(credentials),
                         timeoutMs: env.WHISPER_REQUEST_TIMEOUT_MS,
                     });
 
@@ -809,6 +812,19 @@ async function transcribeRecordingInner(
                 success: false,
                 error: "You've used all of your included Mynah transcription for this cycle. It resets next cycle, or add your own AI provider to keep transcribing.",
                 errorCode: "MYNAH_BUDGET_EXHAUSTED",
+            };
+        }
+        if (
+            error instanceof AppError &&
+            error.code === ErrorCode.AI_PROVIDER_ADDRESS_MISSING
+        ) {
+            await emitEvent("transcription.failed", userId, recordingId, {
+                error: error.message,
+            });
+            return {
+                success: false,
+                error: error.message,
+                errorCode: "AI_PROVIDER_ADDRESS_MISSING",
             };
         }
         console.error("Error transcribing recording:", error);

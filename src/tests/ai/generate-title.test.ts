@@ -23,6 +23,10 @@ vi.mock("@/lib/encryption/fields", () => ({
     decryptJsonField: vi.fn().mockReturnValue(null),
 }));
 
+vi.mock("@/lib/posthog-server", () => ({
+    captureServerException: vi.fn(),
+}));
+
 const { chatCompletionsCreate } = vi.hoisted(() => ({
     chatCompletionsCreate: vi.fn(),
 }));

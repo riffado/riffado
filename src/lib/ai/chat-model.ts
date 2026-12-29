@@ -1,7 +1,18 @@
-import { type ChatFallback, findChatFallback } from "./provider-presets";
+import {
+    type ChatFallback,
+    chatUsesModelDefaults,
+    effectiveBaseURL,
+    findChatFallback,
+} from "./provider-presets";
 
 /** Chat model used when no usable one is saved and the endpoint has no fallback of its own. */
 export const DEFAULT_CHAT_MODEL = "gpt-6-luna";
+
+/** A chat model and what its requests need, for `buildChatCompletionParams`. */
+export interface ResolvedChat extends ChatFallback {
+    /** Send only the model and the messages. */
+    modelDefaults?: boolean;
+}
 
 /**
  * Pick the chat-completions model for an enhancement call (summaries,
@@ -11,18 +22,23 @@ export const DEFAULT_CHAT_MODEL = "gpt-6-luna";
  * credential is used for transcription. Whisper ids cannot serve
  * `chat.completions`, so they, and a missing model, are swapped for a
  * lightweight chat model the credential's endpoint serves, or
- * {@link DEFAULT_CHAT_MODEL}. Any other model is returned unchanged and
- * without options.
+ * {@link DEFAULT_CHAT_MODEL}. Any other model is returned unchanged, with
+ * only what its address needs.
  */
 export function resolveChat(credential: {
+    provider: string;
     defaultModel: string | null;
     baseUrl: string | null;
-}): ChatFallback {
-    const model = credential.defaultModel;
-    if (model && !model.includes("whisper")) return { model };
-    return (
-        findChatFallback(credential.baseUrl) ?? { model: DEFAULT_CHAT_MODEL }
-    );
+}): ResolvedChat {
+    const baseURL = effectiveBaseURL(credential.provider, credential.baseUrl);
+    const saved = credential.defaultModel;
+    const chat =
+        saved && !saved.includes("whisper")
+            ? { model: saved }
+            : (findChatFallback(baseURL) ?? { model: DEFAULT_CHAT_MODEL });
+    return chatUsesModelDefaults(baseURL)
+        ? { ...chat, modelDefaults: true }
+        : chat;
 }
 
 /** The model {@link resolveChat} picks. */

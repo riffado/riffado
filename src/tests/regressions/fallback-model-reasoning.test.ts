@@ -137,7 +137,7 @@ describe("fallback options", () => {
     const messages = [{ role: "user" as const, content: "hi" }];
     function request(baseUrl: string, defaultModel: string | null) {
         return buildChatCompletionParams({
-            ...resolveChat({ baseUrl, defaultModel }),
+            ...resolveChat({ provider: "OpenAI", baseUrl, defaultModel }),
             messages,
             temperature: 0.7,
             maxTokens: 50,

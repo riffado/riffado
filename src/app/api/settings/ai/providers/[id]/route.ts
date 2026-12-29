@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { db } from "@/db";
 import { apiCredentials, userSettings } from "@/db/schema";
 import {
+    hasAddress,
     supportsEnhancement,
     withActualService,
 } from "@/lib/ai/provider-presets";
@@ -56,6 +57,15 @@ export const PUT = apiHandler<IdContext>(async (request, context) => {
             `${provider} does not support AI enhancements (transcription only)`,
             400,
             { field: "isDefaultEnhancement" },
+        );
+    }
+
+    if (!hasAddress(provider, baseUrl)) {
+        throw new AppError(
+            ErrorCode.INVALID_INPUT,
+            "Enter the service's address",
+            400,
+            { field: "baseUrl" },
         );
     }
 

@@ -327,8 +327,8 @@ function UseRow({
 
 /**
  * A preset's address as a quiet line with Change; Change (or an error on
- * the address) turns it into a field. Empty means the provider's own
- * default endpoint.
+ * the address) turns it into a field. `emptyLabel` says what an empty
+ * address means.
  */
 export function AddressRow({
     value,
@@ -336,12 +336,14 @@ export function AddressRow({
     error,
     hint,
     disabled,
+    emptyLabel = "The provider's default",
 }: {
     value: string;
     onChange: (value: string) => void;
     error?: string | null;
     hint?: React.ReactNode;
     disabled?: boolean;
+    emptyLabel?: string;
 }) {
     const [editing, setEditing] = useState(false);
     const inputRef = useRef<HTMLInputElement>(null);
@@ -358,7 +360,7 @@ export function AddressRow({
                     Address
                 </span>
                 <span className="min-w-0 flex-1 truncate font-mono text-xs leading-4 text-subtle">
-                    {value ? displayAddress(value) : "The provider's default"}
+                    {value ? displayAddress(value) : emptyLabel}
                 </span>
                 <button
                     type="button"

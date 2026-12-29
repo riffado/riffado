@@ -39,7 +39,8 @@ export function usesMaxCompletionTokens(model: string): boolean {
  * while they reason. Their completion limit counts reasoning tokens as well
  * as visible output, so `maxTokens` (the visible part) gets extra room on
  * top. Every other model gets `max_tokens` and `temperature` unchanged,
- * plus the options of a fallback model from `resolveChat`.
+ * plus the options of a fallback model from `resolveChat`. With
+ * `modelDefaults`, only the model and the messages are sent.
  */
 export function buildChatCompletionParams(args: {
     model: string;
@@ -48,8 +49,10 @@ export function buildChatCompletionParams(args: {
     maxTokens: number;
     params?: Readonly<Record<string, unknown>>;
     reasoningTokens?: number;
+    modelDefaults?: boolean;
 }): ChatCompletionCreateParamsNonStreaming {
     const { model, messages, temperature, maxTokens } = args;
+    if (args.modelDefaults) return { model, messages };
     const family = reasoningFamily(model);
 
     if (family === undefined) {

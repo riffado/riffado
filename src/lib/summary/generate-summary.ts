@@ -1,5 +1,4 @@
 import { and, eq, isNull } from "drizzle-orm";
-import { OpenAI } from "openai";
 import { db } from "@/db";
 import {
     apiCredentials,
@@ -7,6 +6,7 @@ import {
     transcriptions,
     userSettings,
 } from "@/db/schema";
+import { createChatClient } from "@/lib/ai/chat-client";
 import { buildChatCompletionParams } from "@/lib/ai/chat-completion-params";
 import { resolveChat } from "@/lib/ai/chat-model";
 import { logProviderError } from "@/lib/ai/provider-error";
@@ -195,10 +195,7 @@ export async function generateSummaryForRecording(
 
     const apiKey = decrypt(credentials.apiKey);
 
-    const openai = new OpenAI({
-        apiKey,
-        baseURL: credentials.baseUrl || undefined,
-    });
+    const openai = createChatClient(credentials, apiKey);
 
     const chat = resolveChat(credentials);
     const { model } = chat;

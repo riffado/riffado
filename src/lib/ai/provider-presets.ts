@@ -14,6 +14,12 @@ export interface ProviderPreset {
     placeholder: string;
     defaultModel: string;
     transcriptionStyle: TranscriptionStyle;
+    /**
+     * Where requests go when no address is saved; `undefined` leaves it to
+     * the OpenAI SDK, which means OpenAI. A provider without this needs a
+     * saved address.
+     */
+    whenBlank?: { baseURL: string | undefined };
     fetchAudioModels?: boolean;
     knownTranscriptionModels?: readonly string[];
     /**
@@ -28,13 +34,20 @@ export interface ProviderPreset {
      * is saved. `addressHint` also finds it behind a proxy, without the
      * options, which are only known to work on the preset's own address.
      */
-    chatFallback?: ChatFallback & { addressHint: string };
+    chatFallback?: ChatFallback & { addressHint?: string };
+    /**
+     * Chat requests to this preset's address carry only the model and the
+     * messages, because the service doesn't document `max_tokens` there
+     * and asks for `temperature` to be left out.
+     */
+    chatUsesModelDefaults?: boolean;
 }
 
 export const PROVIDER_PRESETS: readonly ProviderPreset[] = [
     {
         name: "OpenAI",
         baseUrl: "",
+        whenBlank: { baseURL: undefined },
         placeholder: "sk-...",
         defaultModel: "whisper-1",
         transcriptionStyle: "whisper",
@@ -107,6 +120,9 @@ export const PROVIDER_PRESETS: readonly ProviderPreset[] = [
     {
         name: "Google Gemini",
         baseUrl: "",
+        whenBlank: {
+            baseURL: "https://generativelanguage.googleapis.com/v1beta/openai",
+        },
         placeholder: "AIza...",
         defaultModel: "gemini-2.0-flash",
         transcriptionStyle: "gemini",
@@ -117,10 +133,13 @@ export const PROVIDER_PRESETS: readonly ProviderPreset[] = [
             "gemini-1.5-flash",
             "gemini-1.5-pro",
         ],
+        chatFallback: { model: "gemini-3.5-flash-lite" },
+        chatUsesModelDefaults: true,
     },
     {
         name: "ElevenLabs",
         baseUrl: "https://api.elevenlabs.io/v1",
+        whenBlank: { baseURL: "https://api.elevenlabs.io/v1" },
         placeholder: "sk_...",
         defaultModel: "scribe_v2",
         transcriptionStyle: "elevenlabs",
@@ -164,25 +183,60 @@ function normalizeAddress(baseUrl: string): string | null {
 }
 
 function findPresetByAddress(
-    baseUrl: string | null,
+    baseUrl: string | null | undefined,
 ): ProviderPreset | undefined {
     const address = baseUrl ? normalizeAddress(baseUrl) : null;
     if (address === null) return undefined;
-    return PROVIDER_PRESETS.find(
-        (p) => p.baseUrl !== "" && normalizeAddress(p.baseUrl) === address,
-    );
+    return PROVIDER_PRESETS.find((p) => {
+        const own = p.baseUrl || p.whenBlank?.baseURL;
+        return own !== undefined && normalizeAddress(own) === address;
+    });
+}
+
+/** Ignores case: rows added through the API can say `openai`. */
+function whenBlank(provider: string): ProviderPreset["whenBlank"] {
+    const name = provider.toLowerCase();
+    return PROVIDER_PRESETS.find((p) => p.name.toLowerCase() === name)
+        ?.whenBlank;
+}
+
+/** Whether requests to a provider with this address have somewhere to go. */
+export function hasAddress(
+    provider: string,
+    baseUrl: string | null | undefined,
+): boolean {
+    return Boolean(baseUrl?.trim()) || whenBlank(provider) !== undefined;
+}
+
+/**
+ * Where a provider's OpenAI-compatible requests go: its saved address, or
+ * what its preset says about a blank one. `undefined` leaves it to the
+ * OpenAI SDK. Check {@link hasAddress} first, because `undefined` is only
+ * right for OpenAI.
+ */
+export function effectiveBaseURL(
+    provider: string,
+    baseUrl: string | null | undefined,
+): string | undefined {
+    return baseUrl?.trim() || whenBlank(provider)?.baseURL;
+}
+
+/** Whether chat requests to this address carry only model and messages. */
+export function chatUsesModelDefaults(baseUrl: string | undefined): boolean {
+    return findPresetByAddress(baseUrl)?.chatUsesModelDefaults ?? false;
 }
 
 /** The fallback chat model for an address, if one of the presets has one. */
 export function findChatFallback(
-    baseUrl: string | null,
+    baseUrl: string | undefined,
 ): ChatFallback | undefined {
     if (!baseUrl) return undefined;
     const own = findPresetByAddress(baseUrl)?.chatFallback;
     if (own) return own;
     const hinted = PROVIDER_PRESETS.find(
         ({ chatFallback }) =>
-            chatFallback && baseUrl.includes(chatFallback.addressHint),
+            chatFallback?.addressHint !== undefined &&
+            baseUrl.includes(chatFallback.addressHint),
     )?.chatFallback;
     return hinted && { model: hinted.model };
 }

@@ -25,6 +25,7 @@ import { Field, FieldError, FieldInput } from "@/components/ui/field";
 import { useModelRetirement } from "@/hooks/use-model-retirement";
 import {
     findPreset,
+    hasAddress,
     isLocalPreset,
     supportsEnhancement,
 } from "@/lib/ai/provider-presets";
@@ -325,6 +326,9 @@ export function EditProviderDialog({
                         }}
                         error={errors.baseUrl}
                         disabled={saving}
+                        emptyLabel={
+                            hasAddress(name, null) ? undefined : "Not set"
+                        }
                     />
 
                     {retiring?.provider.id === provider.id && (

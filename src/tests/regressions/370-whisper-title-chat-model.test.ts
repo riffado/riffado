@@ -101,16 +101,20 @@ describe("resolveChatModel", () => {
     it.each(
         whisperCases,
     )("swaps a Whisper default for a chat model on $provider", ({
+        provider,
         baseUrl,
         defaultModel,
         expected,
     }) => {
-        expect(resolveChatModel({ baseUrl, defaultModel })).toBe(expected);
+        expect(resolveChatModel({ provider, baseUrl, defaultModel })).toBe(
+            expected,
+        );
     });
 
     it("falls back to the default chat model on an unrecognised endpoint", () => {
         expect(
             resolveChatModel({
+                provider: "LM Studio",
                 baseUrl: "http://localhost:1234/v1",
                 defaultModel: "whisper-large-v3",
             }),
@@ -129,16 +133,26 @@ describe("resolveChatModel", () => {
         },
         { baseUrl: null, defaultModel: "gpt-5-mini" },
     ])("passes a non-Whisper model through unchanged ($defaultModel)", (credential) => {
-        expect(resolveChatModel(credential)).toBe(credential.defaultModel);
+        expect(resolveChatModel({ provider: "OpenAI", ...credential })).toBe(
+            credential.defaultModel,
+        );
     });
 
     it("falls back to the default chat model when no model is set", () => {
-        expect(resolveChatModel({ baseUrl: null, defaultModel: null })).toBe(
-            DEFAULT_CHAT_MODEL,
-        );
-        expect(resolveChatModel({ baseUrl: null, defaultModel: "" })).toBe(
-            DEFAULT_CHAT_MODEL,
-        );
+        expect(
+            resolveChatModel({
+                provider: "OpenAI",
+                baseUrl: null,
+                defaultModel: null,
+            }),
+        ).toBe(DEFAULT_CHAT_MODEL);
+        expect(
+            resolveChatModel({
+                provider: "OpenAI",
+                baseUrl: null,
+                defaultModel: "",
+            }),
+        ).toBe(DEFAULT_CHAT_MODEL);
     });
 });
 

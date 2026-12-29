@@ -289,6 +289,17 @@ describe("Edit provider", () => {
         expect(body.isDefaultTranscription).toBe(false);
     });
 
+    it.each([
+        ["OpenAI", "The provider's default"],
+        ["Google Gemini", "The provider's default"],
+        ["Groq", "Not set"],
+        ["Custom", "Not set"],
+    ])("says what a blank address means for %s", (provider, label) => {
+        const row = { ...GROQ, provider, baseUrl: null };
+        renderEdit(row, [row]);
+        expect(screen.getByText(label)).not.toBeNull();
+    });
+
     it("says what stops working before deleting", async () => {
         renderEdit(OPENAI, [OPENAI]);
         fireEvent.click(
