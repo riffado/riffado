@@ -12,6 +12,7 @@ import { decryptJsonField, decryptText } from "@/lib/encryption/fields";
 import { AppError, apiHandler, ErrorCode } from "@/lib/errors";
 import { resolveExportFormat } from "@/lib/export/formats";
 import { captureServerEvent } from "@/lib/posthog-server";
+import { resolvePrimaryTranscript } from "@/lib/v1/serialize";
 
 const HOUR_MS = 3_600_000;
 
@@ -91,10 +92,15 @@ export const GET = apiHandler(async (request: Request) => {
     );
 
     const transcriptionMap = new Map(
-        userTranscriptions.map((t) => [
-            t.recordingId,
-            { ...t, text: decryptText(t.text) },
-        ]),
+        [...Map.groupBy(userTranscriptions, (t) => t.recordingId).values()]
+            .map((rows) =>
+                resolvePrimaryTranscript(
+                    rows,
+                    settings?.preferredTranscriptSource ?? "plaud",
+                ),
+            )
+            .filter((t) => t !== null)
+            .map((t) => [t.recordingId, { ...t, text: decryptText(t.text) }]),
     );
     const decryptedRecordings = userRecordings.map((r) => ({
         ...r,

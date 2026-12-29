@@ -20,6 +20,7 @@ import { decryptJsonField, decryptText } from "@/lib/encryption/fields";
 import { AppError, ErrorCode } from "@/lib/errors";
 import { captureServerEvent } from "@/lib/posthog-server";
 import { upsertEnhancement } from "@/lib/transcription/persist";
+import { resolvePrimaryTranscript } from "@/lib/v1/serialize";
 
 export interface GenerateSummaryOptions {
     /**
@@ -91,10 +92,7 @@ export async function generateSummaryForRecording(
         );
     }
 
-    // NOTE: when both a Plaud-imported and the user's own transcript coexist,
-    // this currently summarizes whichever the DB returns first. Selecting the
-    // user's *active* transcript is handled in the Phase 5 UI work (#204).
-    const [transcription] = await db
+    const transcriptRows = await db
         .select()
         .from(transcriptions)
         .where(
@@ -102,8 +100,18 @@ export async function generateSummaryForRecording(
                 eq(transcriptions.recordingId, recordingId),
                 eq(transcriptions.userId, userId),
             ),
-        )
+        );
+
+    const [userSettingsRow] = await db
+        .select()
+        .from(userSettings)
+        .where(eq(userSettings.userId, userId))
         .limit(1);
+
+    const transcription = resolvePrimaryTranscript(
+        transcriptRows,
+        userSettingsRow?.preferredTranscriptSource ?? "plaud",
+    );
 
     if (!transcription) {
         throw new AppError(
@@ -112,12 +120,6 @@ export async function generateSummaryForRecording(
             400,
         );
     }
-
-    const [userSettingsRow] = await db
-        .select()
-        .from(userSettings)
-        .where(eq(userSettings.userId, userId))
-        .limit(1);
 
     let promptConfig: SummaryPromptConfiguration =
         getDefaultSummaryPromptConfig();
