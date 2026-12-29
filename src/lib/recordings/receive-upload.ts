@@ -12,6 +12,8 @@ import { UPLOAD_TOO_LARGE_MESSAGE } from "@/lib/recordings/upload-limit";
 
 const FILE_FIELD = "file";
 
+function reportedByParser(): void {}
+
 /** An uploaded file held on disk while it is being processed. */
 export interface UploadedFile {
     /** Client-supplied name without any directory part. */
@@ -107,6 +109,7 @@ async function receiveFile(
     };
 
     parser.on("file", (field, stream, filename) => {
+        stream.on("error", reportedByParser);
         if (field !== FILE_FIELD || !filename || state.spooling) {
             stream.resume();
             return;
