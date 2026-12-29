@@ -82,14 +82,14 @@ function selectReturning(terminal: "limit" | "orderBy", rows: unknown[]) {
     });
 }
 
-function whisperOnly(provider: string) {
+function whisperOnly(provider: string, baseUrl?: string) {
     const preset = findPreset(provider);
     if (!preset) throw new Error(`missing preset ${provider}`);
     return {
         id: "cred-1",
         provider,
         apiKey: "enc",
-        baseUrl: preset.baseUrl,
+        baseUrl: baseUrl ?? preset.baseUrl,
         defaultModel: preset.defaultModel,
         isDefaultEnhancement: true,
         createdAt: new Date("2026-01-01"),
@@ -102,13 +102,16 @@ beforeEach(() => {
 });
 
 describe.each([
-    ["Groq", "openai/gpt-oss-20b"],
-    ["Together AI", "Qwen/Qwen3.5-9B"],
-])("a Whisper-only %s provider", (provider, model) => {
+    ["Groq", "openai/gpt-oss-20b", undefined],
+    ["Together AI", "Qwen/Qwen3.5-9B", undefined],
+    ["Together AI", "Qwen/Qwen3.5-9B", "https://api.together.ai/v1"],
+    ["Groq", "openai/gpt-oss-20b", "https://gateway.example.com/groq"],
+    ["Together AI", "Qwen/Qwen3.5-9B", "https://gateway.example.com/together"],
+])("a Whisper-only %s provider (%s, address %s)", (provider, model, baseUrl) => {
     it("gets a title", async () => {
         const bodies = stubProvider("Weekly planning");
         selectReturning("limit", []);
-        selectReturning("orderBy", [whisperOnly(provider)]);
+        selectReturning("orderBy", [whisperOnly(provider, baseUrl)]);
 
         await expect(
             generateTitleFromTranscription("user-1", "transcript"),
@@ -121,7 +124,7 @@ describe.each([
         selectReturning("limit", [{ id: "rec-1", userId: "user-1" }]);
         selectReturning("limit", [{ text: "transcript" }]);
         selectReturning("limit", []);
-        selectReturning("orderBy", [whisperOnly(provider)]);
+        selectReturning("orderBy", [whisperOnly(provider, baseUrl)]);
 
         const result = await generateSummaryForRecording("user-1", "rec-1");
 
@@ -155,14 +158,22 @@ describe("fallback options", () => {
         });
     });
 
-    it("don't apply on a proxy, which still gets a model Groq serves", () => {
+    it("switch reasoning off on Together's documented address", () => {
+        expect(
+            request("https://api.together.ai/v1", "openai/whisper-large-v3"),
+        ).toEqual(
+            request("https://api.together.xyz/v1", "openai/whisper-large-v3"),
+        );
+    });
+
+    it("leave only room to reason on a proxy, with a model Groq serves", () => {
         expect(
             request("https://gateway.example.com/groq", "whisper-large-v3"),
         ).toEqual({
             model: "openai/gpt-oss-20b",
             messages,
             temperature: 0.7,
-            max_tokens: 50,
+            max_tokens: 50 + 16_384,
         });
     });
 

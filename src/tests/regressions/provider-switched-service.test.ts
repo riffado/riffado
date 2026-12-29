@@ -108,6 +108,12 @@ describe("withActualService", () => {
         expect(service("OpenAI", `${baseUrl}/`)).toBe(name);
     });
 
+    it("knows Together's other address", () => {
+        expect(service("OpenAI", "https://api.together.ai/v1/")).toBe(
+            "Together AI",
+        );
+    });
+
     it("follows the service's transcription style", () => {
         expect(
             getTranscriptionStyle(

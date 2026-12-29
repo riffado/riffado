@@ -13,6 +13,8 @@ export interface ChatFallback {
 export interface ProviderPreset {
     name: string;
     baseUrl: string;
+    /** Other addresses the same service documents. */
+    otherBaseUrls?: readonly string[];
     placeholder: string;
     defaultModel: string;
     transcriptionStyle: TranscriptionStyle;
@@ -33,8 +35,8 @@ export interface ProviderPreset {
     supportsEnhancement?: boolean;
     /**
      * Chat model for summaries and titles when only a transcription model
-     * is saved. `addressHint` also finds it behind a proxy, without the
-     * options, which are only known to work on the preset's own address.
+     * is saved. `addressHint` also finds it behind a proxy, without
+     * `params`, which are only known to work on the preset's own address.
      */
     chatFallback?: ChatFallback & { addressHint?: string };
     /**
@@ -80,6 +82,7 @@ export const PROVIDER_PRESETS: readonly ProviderPreset[] = [
     {
         name: "Together AI",
         baseUrl: "https://api.together.xyz/v1",
+        otherBaseUrls: ["https://api.together.ai/v1"],
         placeholder: "...",
         defaultModel: "openai/whisper-large-v3",
         transcriptionStyle: "whisper",
@@ -187,10 +190,11 @@ function findPresetByAddress(
 ): ProviderPreset | undefined {
     const address = baseUrl ? normalizeAddress(baseUrl) : null;
     if (address === null) return undefined;
-    return PROVIDER_PRESETS.find((p) => {
-        const own = p.baseUrl || p.whenBlank?.baseURL;
-        return own !== undefined && normalizeAddress(own) === address;
-    });
+    return PROVIDER_PRESETS.find((p) =>
+        [p.baseUrl || p.whenBlank?.baseURL, ...(p.otherBaseUrls ?? [])].some(
+            (own) => own !== undefined && normalizeAddress(own) === address,
+        ),
+    );
 }
 
 /** Ignores case: rows added through the API can say `openai`. */
@@ -226,6 +230,12 @@ export function chatUsesModelDefaults(baseUrl: string | undefined): boolean {
     return findPresetByAddress(baseUrl)?.chatUsesModelDefaults ?? false;
 }
 
+/**
+ * Room to reason for a fallback model behind a proxy. More than on the
+ * service's own address, because the effort can't be lowered there.
+ */
+const HINTED_REASONING_TOKENS = 16_384;
+
 /** The fallback chat model for an address, if one of the presets has one. */
 export function findChatFallback(
     baseUrl: string | undefined,
@@ -238,7 +248,12 @@ export function findChatFallback(
             chatFallback?.addressHint !== undefined &&
             baseUrl.includes(chatFallback.addressHint),
     )?.chatFallback;
-    return hinted && { model: hinted.model };
+    return (
+        hinted && {
+            model: hinted.model,
+            reasoningTokens: HINTED_REASONING_TOKENS,
+        }
+    );
 }
 
 /**
