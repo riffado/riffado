@@ -155,14 +155,14 @@ recordings or an upgrade to a premium model can add up. Two safeguards:
 - **Pick the cheap model.** The endpoint reuses the user's enhancement
   provider (or falls back to the transcription provider). If the
   configured default model id contains `whisper` (i.e. the user only
-  set up a transcription provider), the summary call substitutes a
+  set up a transcription provider) or is empty, the summary call substitutes a
   cheap provider-appropriate chat model so the request doesn't 404
   against the audio endpoint:
 
   | Provider base URL contains | Fallback chat model                            |
   | -------------------------- | ---------------------------------------------- |
-  | `groq`                     | `llama-3.1-8b-instant`                         |
-  | `together`                 | `meta-llama/Meta-Llama-3.1-8B-Instruct-Turbo`  |
+  | `groq`                     | `openai/gpt-oss-20b`                           |
+  | `together`                 | `Qwen/Qwen3.5-9B`                              |
   | `openrouter`               | `openai/gpt-6-luna`                            |
   | anything else              | `gpt-6-luna`                                   |
 

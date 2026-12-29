@@ -34,19 +34,28 @@ export function usesMaxCompletionTokens(model: string): boolean {
  * OpenAI's reasoning models reject `max_tokens`, and reject `temperature`
  * while they reason. Their completion limit counts reasoning tokens as well
  * as visible output, so `maxTokens` (the visible part) gets extra room on
- * top. Every other model gets `max_tokens` and `temperature` unchanged.
+ * top. Every other model gets `max_tokens` and `temperature` unchanged,
+ * plus the options of a fallback model from `resolveChat`.
  */
 export function buildChatCompletionParams(args: {
     model: string;
     messages: ChatCompletionCreateParamsNonStreaming["messages"];
     temperature: number;
     maxTokens: number;
+    params?: Readonly<Record<string, unknown>>;
+    reasoningTokens?: number;
 }): ChatCompletionCreateParamsNonStreaming {
     const { model, messages, temperature, maxTokens } = args;
     const family = reasoningFamily(model);
 
     if (family === undefined) {
-        return { model, messages, temperature, max_tokens: maxTokens };
+        return {
+            ...args.params,
+            model,
+            messages,
+            temperature,
+            max_tokens: maxTokens + (args.reasoningTokens ?? 0),
+        };
     }
     if (FIXED_EFFORT_VARIANT.test(model.toLowerCase())) {
         return {

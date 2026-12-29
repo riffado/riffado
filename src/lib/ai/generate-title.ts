@@ -9,7 +9,7 @@ import {
 import { decrypt } from "@/lib/encryption";
 import { decryptJsonField } from "@/lib/encryption/fields";
 import { buildChatCompletionParams } from "./chat-completion-params";
-import { resolveChatModel } from "./chat-model";
+import { resolveChat } from "./chat-model";
 import {
     getDefaultPromptConfig,
     getPromptById,
@@ -96,7 +96,8 @@ export async function generateTitleFromTranscription(
             baseURL: credentials.baseUrl || undefined,
         });
 
-        const model = resolveChatModel(credentials);
+        const chat = resolveChat(credentials);
+        const { model } = chat;
 
         // Truncate transcription if too long (to save tokens)
         const maxTranscriptionLength = 2000;
@@ -129,7 +130,7 @@ export async function generateTitleFromTranscription(
         const response = await openai.chat.completions
             .create(
                 buildChatCompletionParams({
-                    model,
+                    ...chat,
                     messages: [
                         {
                             role: "system",

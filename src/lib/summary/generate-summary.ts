@@ -8,7 +8,7 @@ import {
     userSettings,
 } from "@/db/schema";
 import { buildChatCompletionParams } from "@/lib/ai/chat-completion-params";
-import { resolveChatModel } from "@/lib/ai/chat-model";
+import { resolveChat } from "@/lib/ai/chat-model";
 import { logProviderError } from "@/lib/ai/provider-error";
 import {
     supportsEnhancement,
@@ -200,7 +200,8 @@ export async function generateSummaryForRecording(
         baseURL: credentials.baseUrl || undefined,
     });
 
-    const model = resolveChatModel(credentials);
+    const chat = resolveChat(credentials);
+    const { model } = chat;
 
     // Decrypt the transcript before sending it to the LLM. Plaintext is
     // the LLM's input contract; ciphertext lives only in the DB.
@@ -235,7 +236,7 @@ export async function generateSummaryForRecording(
     const response = await openai.chat.completions
         .create(
             buildChatCompletionParams({
-                model,
+                ...chat,
                 messages: [
                     { role: "system", content: systemContent },
                     { role: "user", content: prompt },

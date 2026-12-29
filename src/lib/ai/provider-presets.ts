@@ -1,5 +1,13 @@
 export type TranscriptionStyle = "whisper" | "chat" | "gemini" | "elevenlabs";
 
+export interface ChatFallback {
+    model: string;
+    /** Extra request fields the model needs. */
+    params?: Readonly<Record<string, unknown>>;
+    /** Room for reasoning on top of the visible answer. */
+    reasoningTokens?: number;
+}
+
 export interface ProviderPreset {
     name: string;
     baseUrl: string;
@@ -15,6 +23,12 @@ export interface ProviderPreset {
      * to `false`.
      */
     supportsEnhancement?: boolean;
+    /**
+     * Chat model for summaries and titles when only a transcription model
+     * is saved. `addressHint` also finds it behind a proxy, without the
+     * options, which are only known to work on the preset's own address.
+     */
+    chatFallback?: ChatFallback & { addressHint: string };
 }
 
 export const PROVIDER_PRESETS: readonly ProviderPreset[] = [
@@ -41,6 +55,12 @@ export const PROVIDER_PRESETS: readonly ProviderPreset[] = [
             "whisper-large-v3-turbo",
             "whisper-large-v3",
         ],
+        chatFallback: {
+            addressHint: "groq",
+            model: "openai/gpt-oss-20b",
+            params: { reasoning_effort: "low" },
+            reasoningTokens: 4096,
+        },
     },
     {
         name: "Together AI",
@@ -52,6 +72,11 @@ export const PROVIDER_PRESETS: readonly ProviderPreset[] = [
             "openai/whisper-large-v3",
             "nvidia/parakeet-tdt-0.6b-v3",
         ],
+        chatFallback: {
+            addressHint: "together",
+            model: "Qwen/Qwen3.5-9B",
+            params: { reasoning: { enabled: false } },
+        },
     },
     {
         name: "OpenRouter",
@@ -60,6 +85,10 @@ export const PROVIDER_PRESETS: readonly ProviderPreset[] = [
         defaultModel: "google/gemini-2.5-flash-lite",
         transcriptionStyle: "chat",
         fetchAudioModels: true,
+        chatFallback: {
+            addressHint: "openrouter",
+            model: "openai/gpt-6-luna",
+        },
     },
     {
         name: "LM Studio",
@@ -142,6 +171,20 @@ function findPresetByAddress(
     return PROVIDER_PRESETS.find(
         (p) => p.baseUrl !== "" && normalizeAddress(p.baseUrl) === address,
     );
+}
+
+/** The fallback chat model for an address, if one of the presets has one. */
+export function findChatFallback(
+    baseUrl: string | null,
+): ChatFallback | undefined {
+    if (!baseUrl) return undefined;
+    const own = findPresetByAddress(baseUrl)?.chatFallback;
+    if (own) return own;
+    const hinted = PROVIDER_PRESETS.find(
+        ({ chatFallback }) =>
+            chatFallback && baseUrl.includes(chatFallback.addressHint),
+    )?.chatFallback;
+    return hinted && { model: hinted.model };
 }
 
 /**

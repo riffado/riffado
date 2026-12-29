@@ -70,13 +70,13 @@ const whisperCases = [
         provider: "Groq",
         baseUrl: groq.baseUrl,
         defaultModel: groq.defaultModel,
-        expected: "llama-3.1-8b-instant",
+        expected: "openai/gpt-oss-20b",
     },
     {
         provider: "Together AI",
         baseUrl: together.baseUrl,
         defaultModel: together.defaultModel,
-        expected: "meta-llama/Meta-Llama-3.1-8B-Instruct-Turbo",
+        expected: "Qwen/Qwen3.5-9B",
     },
     {
         provider: "OpenRouter",
