@@ -170,10 +170,18 @@ recordings or an upgrade to a premium model can add up. Two safeguards:
   | `together`                 | `Qwen/Qwen3.5-9B`                              |
   | `openrouter`               | `openai/gpt-6-luna`                            |
   | Google Gemini's own address | `gemini-3.5-flash-lite`                       |
+  | LM Studio, Ollama, or a private address | `gpt-4o-mini`                     |
   | anything else              | `gpt-6-luna`                                   |
 
   Override the default model in Settings → AI providers if you want a
   different tradeoff.
+
+  A private address is a private IP, a one-word host such as `litellm`, or
+  a name ending in `.local`, `.internal`, `.lan` or `.home.arpa`. Riffado
+  can't tell a local model server from a proxy there, so it sends the same
+  request as before. If yours is a proxy to OpenAI and you haven't saved a
+  model, save one before January 14, 2027, when OpenAI retires
+  `gpt-4o-mini`.
 
 ### Stale summaries on re-transcribe
 

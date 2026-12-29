@@ -111,14 +111,14 @@ describe("resolveChatModel", () => {
         );
     });
 
-    it("falls back to the default chat model on an unrecognised endpoint", () => {
+    it("keeps the v0.7.1 model on a local server", () => {
         expect(
             resolveChatModel({
                 provider: "LM Studio",
                 baseUrl: "http://localhost:1234/v1",
                 defaultModel: "whisper-large-v3",
             }),
-        ).toBe(DEFAULT_CHAT_MODEL);
+        ).toBe("gpt-4o-mini");
     });
 
     it.each([

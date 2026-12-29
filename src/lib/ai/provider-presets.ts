@@ -1,3 +1,5 @@
+import { isPrivateHostname, normalizedHostname } from "@/lib/private-host";
+
 export type TranscriptionStyle = "whisper" | "chat" | "gemini" | "elevenlabs";
 
 export interface ChatFallback {
@@ -252,6 +254,23 @@ export function withActualService<
     if (row.provider === "Custom" || !findPreset(row.provider)) return row;
     const preset = findPresetByAddress(row.baseUrl);
     return preset ? { ...row, provider: preset.name } : row;
+}
+
+/**
+ * Whether a provider looks like a model server on the user's own network:
+ * LM Studio, Ollama, or an address with a private IP, a one-word host or a
+ * local name. A private proxy to OpenAI looks the same, so use this only
+ * when nothing better, such as a saved model, says what is there.
+ */
+export function isPrivateServer(
+    provider: string,
+    baseURL: string | undefined,
+): boolean {
+    if (isLocalPreset(provider)) return true;
+    if (!baseURL || !URL.canParse(baseURL)) return false;
+    const host = normalizedHostname(new URL(baseURL).hostname);
+    const oneWord = host !== "" && !/[.:]/.test(host);
+    return oneWord || isPrivateHostname(host);
 }
 
 export function isLocalPreset(name: string): boolean {

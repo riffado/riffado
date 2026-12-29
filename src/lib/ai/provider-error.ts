@@ -8,7 +8,7 @@ const MODEL_UNAVAILABLE_CODES: ReadonlySet<string> = new Set([
 ]);
 
 const MODEL_UNAVAILABLE_MESSAGE =
-    /\bmodel\b[\s\S]{0,200}?(?:does not exist|not found|(?:is|has been) (?:deprecated|decommissioned|retired|shut down)|no longer (?:available|supported))|is not a valid model id|no endpoints found for /i;
+    /\bmodel\b[\s\S]{0,200}?(?:does not exist|not found|(?:is|has been) (?:deprecated|decommissioned|retired|shut down)|no longer (?:available|supported))|invalid model name passed in|is not a valid model id|no endpoints found for /i;
 
 /** What the user is told when {@link isModelUnavailableError} is true. */
 export const MODEL_UNAVAILABLE_TEXT =
