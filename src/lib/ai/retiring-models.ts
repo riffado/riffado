@@ -89,6 +89,21 @@ const OPENAI_RETIREMENTS: readonly {
         replacement: "gpt-5.6-luna",
         models: ["gpt-4.1-nano", "gpt-4.1-nano-2025-04-14"],
     },
+    {
+        shutdown: "2026-09-28",
+        replacement: "gpt-5.6-terra",
+        models: ["gpt-3.5-turbo-1106"],
+    },
+    {
+        shutdown: "2026-08-10",
+        replacement: "gpt-5.6-sol",
+        models: ["gpt-5.2-chat-latest", "gpt-5.3-chat-latest"],
+    },
+    {
+        shutdown: "2026-07-23",
+        replacement: "gpt-5.6-sol",
+        models: ["gpt-5-chat-latest", "gpt-5.1-chat-latest"],
+    },
 ];
 
 const SOON_DAYS = 7;

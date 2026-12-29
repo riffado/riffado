@@ -23,6 +23,20 @@ describe("modelRetirementFor", () => {
     });
 
     it.each([
+        ["gpt-3.5-turbo-1106", "2026-09-28", "gpt-5.6-terra"],
+        ["gpt-5.3-chat-latest", "2026-08-10", "gpt-5.6-sol"],
+        ["gpt-5.2-chat-latest", "2026-08-10", "gpt-5.6-sol"],
+        ["gpt-5.1-chat-latest", "2026-07-23", "gpt-5.6-sol"],
+        ["gpt-5-chat-latest", "2026-07-23", "gpt-5.6-sol"],
+    ])("knows that %s is already gone", (model, shutdown, replacement) => {
+        expect(modelRetirementFor(openAI(model))).toEqual({
+            model,
+            shutdown,
+            replacement,
+        });
+    });
+
+    it.each([
         "https://api.openai.com/v1",
         "https://eu.api.openai.com/v1/",
     ])("counts %s as OpenAI", (baseUrl) => {
