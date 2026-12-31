@@ -11,14 +11,15 @@
  * These tests pin:
  *   1. The retry warnings and the final log line carry the underlying
  *      error's name, message and code down its `cause` chain.
- *   2. The thrown error keeps the original error as `cause`, while the
- *      user-facing message stays the same.
+ *   2. The thrown error's `cause` carries the same description, without
+ *      the API key, while the user-facing message stays the same.
  *   3. Nothing logged contains the API key, the `xi-api-key` header or the
  *      uploaded audio.
  *   4. The shared `fetchTranscription` retry warning (OpenAI-compatible,
  *      Gemini, Mynah) also carries the cause chain.
  */
 
+import { inspect } from "node:util";
 import {
     afterEach,
     beforeEach,
@@ -111,15 +112,12 @@ describe("ElevenLabs network failure keeps the underlying cause (#323)", () => {
         ]);
     });
 
-    it("keeps the original error as cause and the user-facing message unchanged", async () => {
-        const last = undiciSocketError();
+    it("describes the original error as cause and keeps the user-facing message", async () => {
         vi.stubGlobal(
             "fetch",
-            vi
-                .fn()
-                .mockRejectedValueOnce(undiciSocketError())
-                .mockRejectedValueOnce(undiciSocketError())
-                .mockRejectedValueOnce(last),
+            vi.fn().mockImplementation(async () => {
+                throw undiciSocketError();
+            }),
         );
 
         const thrown = await transcribeExpectingFailure();
@@ -128,10 +126,9 @@ describe("ElevenLabs network failure keeps the underlying cause (#323)", () => {
         const err = thrown as ElevenLabsTranscribeError;
         expect(err.status).toBe(502);
         expect(err.message).toBe("Failed to reach ElevenLabs.");
-        expect(err.cause).toBe(last);
-        expect((err.cause as Error).cause).toMatchObject({
-            code: "UND_ERR_SOCKET",
-        });
+        expect((err.cause as Error).message).toBe(
+            "TypeError: fetch failed <- SocketError: other side closed (UND_ERR_SOCKET)",
+        );
     });
 
     it("logs Bun's top-level error code", async () => {
@@ -176,7 +173,9 @@ describe("ElevenLabs network failure keeps the underlying cause (#323)", () => {
         expect(thrown).toBeInstanceOf(ElevenLabsTranscribeError);
         const err = thrown as ElevenLabsTranscribeError;
         expect(err.status).toBe(504);
-        expect(err.cause).toMatchObject({ name: "AbortError" });
+        expect((err.cause as Error).message).toBe(
+            "AbortError: This operation was aborted",
+        );
         expect(String(warn.mock.calls[0][0])).toContain(
             "timed out, retrying in 1000ms (attempt 1/2): AbortError: This operation was aborted",
         );
@@ -202,6 +201,7 @@ describe("ElevenLabs network failure keeps the underlying cause (#323)", () => {
         expect(logs).not.toContain(API_KEY);
         expect(logs).not.toContain(AUDIO_MARKER);
         expect((thrown as Error).message).not.toContain(API_KEY);
+        expect(inspect(thrown, { depth: null })).not.toContain(API_KEY);
     });
 });
 

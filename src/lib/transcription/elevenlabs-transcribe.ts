@@ -470,13 +470,13 @@ async function postSpeechToText(args: {
                 throw new ElevenLabsTranscribeError(
                     504,
                     "Timed out waiting for ElevenLabs to transcribe the audio.",
-                    { cause: err },
+                    { cause: new Error(reason) },
                 );
             }
             throw new ElevenLabsTranscribeError(
                 502,
                 "Failed to reach ElevenLabs.",
-                { cause: err },
+                { cause: new Error(reason) },
             );
         } finally {
             clearTimeout(timer);
