@@ -32,6 +32,10 @@ vi.mock("@/lib/transcription/persist", () => ({
     upsertEnhancement: vi.fn().mockResolvedValue({ committed: true }),
 }));
 
+vi.mock("@/lib/env", () => ({
+    env: { LLM_REQUEST_TIMEOUT_MS: 10 * 60 * 1000 },
+}));
+
 const { chatCompletionsCreate } = vi.hoisted(() => ({
     chatCompletionsCreate: vi.fn(),
 }));

@@ -205,6 +205,14 @@ const baseEnvSchema = z.object({
         .transform((val) => (val ? Number(val) : 60 * 60 * 1000))
         .pipe(z.number().int().positive()),
 
+    /** Summary and title chat-completion request timeout. Default 10 min. */
+    LLM_REQUEST_TIMEOUT_MS: z
+        .string()
+        .regex(/^\d+$/, "LLM_REQUEST_TIMEOUT_MS must be a positive integer")
+        .optional()
+        .transform((val) => (val ? Number(val) : 10 * 60 * 1000))
+        .pipe(z.number().int().positive()),
+
     // Per-user hourly cap on auto-generated summaries (post-transcription
     // path only -- the manual "Generate summary" button is not throttled).
     // Defaults to 60/hour. Caps the cost blast radius if a misconfigured
@@ -798,6 +806,7 @@ function validateEnv(): Env {
             WHISPER_COMPRESS_BITRATE_KBPS:
                 process.env.WHISPER_COMPRESS_BITRATE_KBPS,
             WHISPER_REQUEST_TIMEOUT_MS: process.env.WHISPER_REQUEST_TIMEOUT_MS,
+            LLM_REQUEST_TIMEOUT_MS: process.env.LLM_REQUEST_TIMEOUT_MS,
             AUTO_SUMMARY_RATE_LIMIT_PER_HOUR:
                 process.env.AUTO_SUMMARY_RATE_LIMIT_PER_HOUR,
             SMTP_HOST: process.env.SMTP_HOST,

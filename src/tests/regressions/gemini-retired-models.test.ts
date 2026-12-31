@@ -11,7 +11,11 @@
 import { beforeEach, describe, expect, it, type Mock, vi } from "vitest";
 
 vi.mock("@/lib/env", () => ({
-    env: { IS_HOSTED: false, WHISPER_REQUEST_TIMEOUT_MS: 60_000 },
+    env: {
+        IS_HOSTED: false,
+        LLM_REQUEST_TIMEOUT_MS: 60_000,
+        WHISPER_REQUEST_TIMEOUT_MS: 60_000,
+    },
 }));
 
 vi.mock("@/db", () => ({ db: { select: vi.fn() } }));

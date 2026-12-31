@@ -12,6 +12,10 @@ import { beforeEach, describe, expect, it, type Mock, vi } from "vitest";
 
 vi.mock("@/db", () => ({ db: { select: vi.fn() } }));
 
+vi.mock("@/lib/env", () => ({
+    env: { LLM_REQUEST_TIMEOUT_MS: 10 * 60 * 1000 },
+}));
+
 vi.mock("@/lib/encryption", () => ({
     decrypt: vi.fn().mockReturnValue("fake-api-key"),
 }));
