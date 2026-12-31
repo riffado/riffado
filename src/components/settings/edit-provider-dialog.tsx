@@ -1,7 +1,7 @@
 "use client";
 
 import { Lock, Trash2 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useConfirm } from "@/components/confirm-dialog";
 import {
     DialogHeading,
@@ -22,8 +22,10 @@ import type { Provider } from "@/components/settings-sections/providers-section"
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Field, FieldError, FieldInput } from "@/components/ui/field";
+import { useModelRetirement } from "@/hooks/use-model-retirement";
 import {
     findPreset,
+    hasAddress,
     isLocalPreset,
     supportsEnhancement,
 } from "@/lib/ai/provider-presets";
@@ -76,7 +78,9 @@ function roleLine(provider: EditableProvider, providers: Provider[]): string {
 /**
  * Edit a saved provider: the key stays hidden ("Saved key, hidden") until
  * replaced, the address and model can change, and the defaults for
- * transcription and summaries are set here. Delete sits on the left and
+ * transcription and summaries are set here. When OpenAI is retiring the
+ * saved summaries model, a note offers the replacement it recommends and
+ * fills it in; saving is still up to the user. Delete sits on the left and
  * asks first, saying what stops working.
  */
 export function EditProviderDialog({
@@ -96,6 +100,7 @@ export function EditProviderDialog({
     const [useSummaries, setUseSummaries] = useState(false);
     const [errors, setErrors] = useState<FormErrors>({});
     const [saving, setSaving] = useState(false);
+    const returnFocus = useRef<HTMLElement | null>(null);
 
     const known: Provider[] =
         providers.length > 0
@@ -103,6 +108,7 @@ export function EditProviderDialog({
             : provider
               ? [{ ...provider, createdAt: new Date(0) }]
               : [];
+    const retiring = useModelRetirement(known);
 
     // biome-ignore lint/correctness/useExhaustiveDependencies: seed once per open, not on every list refresh
     useEffect(() => {
@@ -211,7 +217,25 @@ export function EditProviderDialog({
 
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
-            <DialogContent className={settingsDialogClass}>
+            <DialogContent
+                className={settingsDialogClass}
+                onOpenAutoFocus={() => {
+                    const active = document.activeElement;
+                    returnFocus.current =
+                        active instanceof HTMLElement &&
+                        active !== document.body
+                            ? active
+                            : null;
+                }}
+                onCloseAutoFocus={(event) => {
+                    const target = returnFocus.current;
+                    returnFocus.current = null;
+                    if (target?.isConnected) {
+                        event.preventDefault();
+                        target.focus({ preventScroll: true });
+                    }
+                }}
+            >
                 <form
                     onSubmit={submit}
                     noValidate
@@ -302,7 +326,32 @@ export function EditProviderDialog({
                         }}
                         error={errors.baseUrl}
                         disabled={saving}
+                        emptyLabel={
+                            hasAddress(name, null) ? undefined : "Not set"
+                        }
                     />
+
+                    {retiring?.provider.id === provider.id && (
+                        <InfoNote title={retiring.notice.title}>
+                            <p aria-live="polite">
+                                {model === retiring.retirement.replacement
+                                    ? `${model} is filled in below. Save changes to switch to it`
+                                    : `OpenAI recommends ${retiring.retirement.replacement} instead. You can also type another model`}
+                            </p>
+                            <Button
+                                type="button"
+                                variant="quiet"
+                                size="compact"
+                                className="mt-2"
+                                onClick={() =>
+                                    setModel(retiring.retirement.replacement)
+                                }
+                                disabled={saving}
+                            >
+                                Use {retiring.retirement.replacement}
+                            </Button>
+                        </InfoNote>
+                    )}
 
                     <TranscriptionModelPicker
                         preset={findPreset(name)}

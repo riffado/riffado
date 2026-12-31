@@ -13,6 +13,7 @@ import {
 } from "react";
 import { CommandPalette } from "@/components/dashboard/command-palette";
 import { LibrarySidebar } from "@/components/dashboard/library-sidebar";
+import { ModelRetirementBanner } from "@/components/dashboard/model-retirement-banner";
 import { PlaudReconnectBanner } from "@/components/dashboard/plaud-reconnect-banner";
 import {
     type LibraryFilter,
@@ -32,6 +33,7 @@ import { WorkstationEmptyState } from "@/components/dashboard/workstation-empty-
 import { WorkstationHeader } from "@/components/dashboard/workstation-header";
 import type { RecordingViewRequest } from "@/components/recording/recording-view";
 import { transcriptionProviderStateFor } from "@/components/recording/summary-provider";
+import type { Provider } from "@/components/settings-sections/providers-section";
 import { SyncStatus } from "@/components/sync-button";
 import { Button } from "@/components/ui/button";
 import {
@@ -168,7 +170,14 @@ interface WorkstationProps {
      * hosted-mode behavior by forgetting to thread the value through.
      */
     isHosted: boolean;
+    /**
+     * The account's AI providers, to warn when the summaries model is being
+     * retired. Server-supplied so the notice is there on first load.
+     */
+    aiProviders?: Provider[];
 }
+
+const NO_PROVIDERS: Provider[] = [];
 
 /**
  * Top-level dashboard component. Composition root for the recording
@@ -201,6 +210,7 @@ export function Workstation({
     plaudLastSyncAt,
     hasPlaudConnection: hasPlaudConnectionProp,
     isHosted,
+    aiProviders = NO_PROVIDERS,
 }: WorkstationProps) {
     const { refresh, push, prefetch, back } = useRouter();
     const searchParams = useSearchParams();
@@ -659,12 +669,19 @@ export function Workstation({
 
     const isEmpty =
         visibleRecordings.length === 0 && shownPendingUploads.length === 0;
-    const reconnectBanner = (
-        <PlaudReconnectBanner
-            show={showReconnect}
-            sessionExpiresAt={plaudSessionExpiresAt}
-            onReconnected={handleReconnected}
-        />
+    const banners = (
+        <>
+            <PlaudReconnectBanner
+                show={showReconnect}
+                sessionExpiresAt={plaudSessionExpiresAt}
+                onReconnected={handleReconnected}
+            />
+            <ModelRetirementBanner
+                providers={aiProviders}
+                isHosted={isHosted}
+                onChanged={refresh}
+            />
+        </>
     );
 
     return (
@@ -744,7 +761,7 @@ export function Workstation({
 
                     {isEmpty ? (
                         <div className="lg:flex-1 lg:overflow-y-auto lg:p-8">
-                            {reconnectBanner}
+                            {banners}
                             <WorkstationEmptyState
                                 hasPlaudConnection={hasPlaudConnection}
                                 isSyncing={isAutoSyncing}
@@ -786,7 +803,7 @@ export function Workstation({
                                     onQueryChange={setQuery}
                                     filter={filter}
                                     onFilterChange={setFilter}
-                                    banner={reconnectBanner}
+                                    banner={banners}
                                     headerActions={
                                         <div className="flex items-center gap-1">
                                             {hasPlaudConnection ? (

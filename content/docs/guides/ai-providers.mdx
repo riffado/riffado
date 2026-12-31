@@ -69,11 +69,15 @@ surface.
 | Groq          | Cloud services  | `https://api.groq.com/openai/v1`      | Fast Whisper models                                            |
 | Together AI   | Cloud services  | `https://api.together.xyz/v1`         | Whisper and Parakeet                                           |
 | OpenRouter    | Cloud services  | `https://openrouter.ai/api/v1`        | Chat-style transcription; many summarization models in one key |
-| Google Gemini | Cloud services  | *(blank, Google's default endpoint)*  | Gemini-style transcription                                     |
+| Google Gemini | Cloud services  | *(blank, defaults to Google's API)*   | Transcription, summaries and titles with Gemini models         |
 | ElevenLabs    | Cloud services  | `https://api.elevenlabs.io/v1`        | Scribe; transcription only; speaker labels                     |
 | LM Studio     | On your server  | `http://localhost:1234/v1`            | Local; not offered on the hosted instance                      |
 | Ollama        | On your server  | `http://localhost:11434/v1`           | Local; not offered on the hosted instance                      |
-| Another service | *(own tile)*  | *(you enter it under Address)*        | Anything else OpenAI-compatible                                |
+| Another service | *(own tile)*  | *(you enter it under Address)*        | Anything else OpenAI-compatible, such as Azure OpenAI          |
+
+Only OpenAI, Google Gemini and ElevenLabs may have a blank address. Any
+other provider needs one: Riffado sends nothing until it's saved, and says
+so when you transcribe or summarize.
 
 On the hosted instance the **On your server** group is hidden, and the
 address of any provider must be public: the hosted app can't reach
@@ -99,7 +103,7 @@ list; you type the model name.
 
 Summarization is more forgiving — any chat model that follows the
 OpenAI `chat/completions` shape works. Pick something fast and cheap
-(e.g. `gpt-4o-mini`, `llama-3.1-70b-versatile`) unless you have a
+(e.g. `gpt-6-luna` on OpenAI) unless you have a
 specific reason to use a larger model.
 
 ## Speaker labels
@@ -207,20 +211,29 @@ recordings or an upgrade to a premium model can add up. Two safeguards:
   there.
 - **Pick the cheap model.** The endpoint reuses the user's enhancement
   provider (or falls back to the transcription provider). If the
-  configured default model id contains `whisper` (i.e. the user only
-  set up a transcription provider), the summary call substitutes a
+  configured default model only transcribes (its id contains `whisper`,
+  `transcribe` or `parakeet`) or is empty, the summary call substitutes a
   cheap provider-appropriate chat model so the request doesn't 404
   against the audio endpoint:
 
   | Provider base URL contains | Fallback chat model                            |
   | -------------------------- | ---------------------------------------------- |
-  | `groq`                     | `llama-3.1-8b-instant`                         |
-  | `together`                 | `meta-llama/Meta-Llama-3.1-8B-Instruct-Turbo`  |
-  | `openrouter`               | `openai/gpt-4o-mini`                           |
-  | anything else              | `gpt-4o-mini`                                  |
+  | `groq`                     | `openai/gpt-oss-20b`                           |
+  | `together`                 | `Qwen/Qwen3.5-9B`                              |
+  | `openrouter`               | `openai/gpt-6-luna`                            |
+  | Google Gemini's own address | `gemini-3.5-flash-lite`                       |
+  | LM Studio, Ollama, or a private address | `gpt-4o-mini`                     |
+  | anything else              | `gpt-6-luna`                                   |
 
   To use a different model, edit the provider (pencil button under
   **Settings → AI for summaries → Providers**) and change **Model**.
+
+  A private address is a private IP, a one-word host such as `litellm`, or
+  a name ending in `.local`, `.internal`, `.lan` or `.home.arpa`. Riffado
+  can't tell a local model server from a proxy there, so it sends the same
+  request as before. If yours is a proxy to OpenAI and you haven't saved a
+  model, save one before January 14, 2027, when OpenAI retires
+  `gpt-4o-mini`.
 
 ### Stale summaries on re-transcribe
 

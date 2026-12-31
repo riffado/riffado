@@ -226,6 +226,24 @@ describe("S3Storage", () => {
             queueSize: 2,
         });
     });
+
+    it("uses 8 MiB parts when the known size fits S3's part limit", async () => {
+        const partSizeFor = async (contentLength: number) => {
+            uploadOptions.length = 0;
+            await s3().uploadStream(
+                "user-1/a.mp3",
+                Readable.from(["audio"]),
+                "audio/mpeg",
+                { contentLength },
+            );
+            return uploadOptions[0].partSize;
+        };
+
+        expect(await partSizeFor(500 * 1024 * 1024)).toBe(8 * 1024 * 1024);
+        expect(await partSizeFor(8 * 1024 * 1024 * 10_000 + 1)).toBe(
+            32 * 1024 * 1024,
+        );
+    });
 });
 
 describe("withStorageTiming", () => {

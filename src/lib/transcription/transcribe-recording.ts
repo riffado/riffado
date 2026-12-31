@@ -9,11 +9,21 @@ import {
     userSettings,
 } from "@/db/schema";
 import { generateTitleFromTranscription } from "@/lib/ai/generate-title";
-import { findPreset, getTranscriptionStyle } from "@/lib/ai/provider-presets";
+import { requireBaseURL } from "@/lib/ai/openai-address";
+import {
+    MODEL_UNAVAILABLE_TEXT,
+    toLoggableError,
+} from "@/lib/ai/provider-error";
+import {
+    findPreset,
+    getTranscriptionStyle,
+    withActualService,
+} from "@/lib/ai/provider-presets";
 import { decrypt } from "@/lib/encryption";
 import { decryptText, encryptText } from "@/lib/encryption/fields";
 import { isHostedLockedOut } from "@/lib/entitlements";
 import { env } from "@/lib/env";
+import { AppError, ErrorCode } from "@/lib/errors";
 import { transcribeViaMynah } from "@/lib/hosted/transcription/mynah";
 import { createPlaudClient } from "@/lib/plaud/client-factory";
 import {
@@ -41,6 +51,7 @@ import {
 } from "@/lib/transcription/elevenlabs-transcribe";
 import {
     classifyTranscribeError,
+    isTranscriptionModelUnavailable,
     type TranscribeFailureKind,
 } from "@/lib/transcription/failure-kind";
 import {
@@ -62,6 +73,8 @@ import { emitEvent } from "@/lib/webhooks/emit";
 export type TranscribeErrorCode =
     | "RECORDING_NOT_FOUND"
     | "NO_TRANSCRIPTION_PROVIDER"
+    | "AI_PROVIDER_ADDRESS_MISSING"
+    | "AI_MODEL_UNAVAILABLE"
     | "RECORDING_DELETED"
     | "HOSTED_LOCKED_OUT"
     | "MYNAH_BUDGET_EXHAUSTED"
@@ -127,84 +140,23 @@ export async function storeBrowserTranscription(
         };
     }
 
-    const RECORDING_TOMBSTONED = Symbol("recording-tombstoned");
-    try {
-        await db.transaction(async (tx) => {
-            const [stillActive] = await tx
-                .select({ deletedAt: recordings.deletedAt })
-                .from(recordings)
-                .where(
-                    and(
-                        eq(recordings.id, recordingId),
-                        eq(recordings.userId, userId),
-                    ),
-                )
-                .for("update")
-                .limit(1);
-            if (!stillActive || stillActive.deletedAt) {
-                throw RECORDING_TOMBSTONED;
-            }
+    const { committed } = await upsertTranscription({
+        userId,
+        recordingId,
+        text,
+        detectedLanguage,
+        source: "riffado",
+        provider: "browser",
+        model,
+        transcriptionType: "browser",
+    });
 
-            const [existing] = await tx
-                .select({ id: transcriptions.id })
-                .from(transcriptions)
-                .where(
-                    and(
-                        eq(transcriptions.recordingId, recordingId),
-                        eq(transcriptions.userId, userId),
-                    ),
-                )
-                .limit(1);
-
-            const encryptedText = encryptText(text);
-            if (existing) {
-                await tx
-                    .update(transcriptions)
-                    .set({
-                        text: encryptedText,
-                        detectedLanguage,
-                        transcriptionType: "browser",
-                        provider: "browser",
-                        model,
-                    })
-                    .where(
-                        and(
-                            eq(transcriptions.id, existing.id),
-                            eq(transcriptions.userId, userId),
-                        ),
-                    );
-            } else {
-                await tx.insert(transcriptions).values({
-                    recordingId,
-                    userId,
-                    text: encryptedText,
-                    detectedLanguage,
-                    transcriptionType: "browser",
-                    provider: "browser",
-                    model,
-                });
-            }
-
-            await tx
-                .update(recordings)
-                .set({ updatedAt: new Date() })
-                .where(
-                    and(
-                        eq(recordings.id, recordingId),
-                        eq(recordings.userId, userId),
-                        isNull(recordings.deletedAt),
-                    ),
-                );
-        });
-    } catch (txError) {
-        if (txError === RECORDING_TOMBSTONED) {
-            return {
-                success: false,
-                error: "Recording was deleted before transcription finished",
-                errorCode: "RECORDING_DELETED",
-            };
-        }
-        throw txError;
+    if (!committed) {
+        return {
+            success: false,
+            error: "Recording was deleted before transcription finished",
+            errorCode: "RECORDING_DELETED",
+        };
     }
 
     await emitEvent("transcription.completed", userId, recordingId);
@@ -412,6 +364,7 @@ async function transcribeRecordingInner(
             } else {
                 credentials = legacyDefaultCredentials;
             }
+            credentials = credentials && withActualService(credentials);
         }
 
         const runManagedTranscription = async () => {
@@ -534,7 +487,7 @@ async function transcribeRecordingInner(
                 } else {
                     const openai = createTranscriptionClient({
                         apiKey,
-                        baseURL: credentials.baseUrl || undefined,
+                        baseURL: requireBaseURL(credentials),
                         timeoutMs: env.WHISPER_REQUEST_TIMEOUT_MS,
                     });
 
@@ -769,7 +722,7 @@ async function transcribeRecordingInner(
                 } catch (error) {
                     console.error(
                         `Auto-summarize failed for recording ${recordingId}:`,
-                        error,
+                        toLoggableError(error),
                     );
                     await emitEvent("summary.failed", userId, recordingId, {
                         error:
@@ -807,6 +760,17 @@ async function transcribeRecordingInner(
         }
         console.error("Error transcribing recording:", error);
         const failure = classifyTranscribeError(error);
+        const problem = usedManaged ? null : providerSetupProblem(error);
+        if (problem) {
+            await emitEvent("transcription.failed", userId, recordingId, {
+                error: problem.error,
+            });
+            return {
+                success: false,
+                ...problem,
+                providerStatus: failure.status,
+            };
+        }
         if (error instanceof ElevenLabsFileTooLargeError) {
             await emitEvent("transcription.failed", userId, recordingId, {
                 error: error.message,
@@ -836,6 +800,28 @@ async function transcribeRecordingInner(
             managedProvider: usedManaged,
         };
     }
+}
+
+/** A failure the user fixes on the provider in Settings, with its message. */
+function providerSetupProblem(
+    error: unknown,
+): Required<Pick<TranscribeResult, "error" | "errorCode">> | null {
+    if (
+        error instanceof AppError &&
+        error.code === ErrorCode.AI_PROVIDER_ADDRESS_MISSING
+    ) {
+        return {
+            error: error.message,
+            errorCode: "AI_PROVIDER_ADDRESS_MISSING",
+        };
+    }
+    if (isTranscriptionModelUnavailable(error)) {
+        return {
+            error: MODEL_UNAVAILABLE_TEXT,
+            errorCode: "AI_MODEL_UNAVAILABLE",
+        };
+    }
+    return null;
 }
 
 function isMynahBudgetExhausted(error: unknown): boolean {

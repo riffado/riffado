@@ -115,7 +115,9 @@ rephrased between releases without notice; `code` will not.
 | `NO_TRANSCRIPTION_PROVIDER`   |   400  | User has no provider configured and chose a server-side option. |
 | `TRANSCRIPTION_API_ERROR`     |   502  | Transcription provider returned an error.                       |
 | `AI_PROVIDER_NOT_CONFIGURED`  |   400  | AI feature requested but no provider configured.                |
+| `AI_PROVIDER_ADDRESS_MISSING` |   400  | A provider other than OpenAI, Google Gemini or ElevenLabs has no address saved. Nothing is sent, because a blank address would go to OpenAI. |
 | `AI_PROVIDER_API_ERROR`       |  4xx/502 | OpenAI-compatible provider returned an error. Routes throwing this carry the upstream's status: 4xx for client-input issues, 502 for provider 5xx after retries. |
+| `AI_MODEL_UNAVAILABLE`        |   400  | Provider doesn't offer the model: retired, mistyped, or not open to this key. For summaries, titles and transcription. The user picks another model in Settings. |
 | `AI_RATE_LIMITED`             |   429  | Provider rate-limited us.                                       |
 
 ## Recordings

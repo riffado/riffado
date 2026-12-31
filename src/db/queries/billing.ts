@@ -1280,10 +1280,10 @@ export async function failStripeWebhookEvent(input: {
         update ${stripeWebhookEvents}
         set
             attempts = attempts + 1,
-            status = case
+            status = (case
                 when attempts + 1 >= ${input.maxAttempts} then 'failed'
                 else 'pending'
-            end,
+            end)::stripe_webhook_event_status,
             claim_token = null,
             started_at = null,
             next_attempt_at = case
