@@ -10,6 +10,7 @@
 
 import { z } from "zod";
 import { fetchTranscription } from "@/lib/transcription/fetch";
+import { formatTimestamp } from "@/lib/transcription/format";
 
 const DEFAULT_BASE_URL = "https://api.elevenlabs.io/v1";
 const OFFICIAL_ELEVENLABS_ORIGINS = [
@@ -124,6 +125,7 @@ const elevenLabsWordSchema = z.object({
     text: z.string().max(1024),
     type: z.enum(["word", "spacing", "audio_event"]).optional(),
     speaker_id: z.string().max(128).nullable().optional(),
+    start: z.number().nullable().optional(),
 });
 
 const elevenLabsTranscriptionResponseSchema = z.object({
@@ -257,18 +259,22 @@ function flattenWordText(text: string): string {
 }
 
 /**
- * Groups diarized words into `Speaker N: ...` lines, in the same format
- * `src/lib/plaud/content.ts` already produces for Plaud-imported
- * transcripts, so the transcript panel's existing renderer needs no
- * change. Raw `speaker_id` values are mapped to 1-based numbers in order
- * of first appearance.
+ * Groups diarized words into `[mm:ss] Speaker N: ...` lines when word
+ * start times are present (or `Speaker N: ...` otherwise), in a format
+ * `parseTranscript` renders with clickable timestamps and speaker labels.
+ * Raw `speaker_id` values are mapped to 1-based numbers in order of first
+ * appearance.
  */
 function formatDiarizedText(words: ElevenLabsWord[]): {
     text: string;
     speakerCount: number;
 } {
     const speakerNumbers = new Map<string, number>();
-    const lines: { speaker: number; text: string }[] = [];
+    const lines: {
+        speaker: number;
+        start: number | null | undefined;
+        text: string;
+    }[] = [];
 
     for (const word of words) {
         if (word.type === "audio_event") continue;
@@ -295,13 +301,21 @@ function formatDiarizedText(words: ElevenLabsWord[]): {
         if (last && last.speaker === speakerNumber) {
             last.text += wordText;
         } else {
-            lines.push({ speaker: speakerNumber, text: wordText });
+            lines.push({
+                speaker: speakerNumber,
+                start: word.start,
+                text: wordText,
+            });
         }
     }
 
     const text = lines
         .filter((line) => line.text.trim() !== "")
-        .map((line) => `Speaker ${line.speaker}: ${line.text.trim()}`)
+        .map((line) => {
+            const timestamp =
+                line.start != null ? `[${formatTimestamp(line.start)}] ` : "";
+            return `${timestamp}Speaker ${line.speaker}: ${line.text.trim()}`;
+        })
         .join("\n");
 
     return { text, speakerCount: speakerNumbers.size };

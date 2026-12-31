@@ -468,6 +468,128 @@ describe("elevenLabsTranscribe -- diarized formatting", () => {
         expect(result.speakerCount).toBe(0);
     });
 
+    it("leaves diarize: false as plain response.text even when words carry start and speaker_id", async () => {
+        const fetchSpy = vi.fn().mockResolvedValue(
+            new Response(
+                JSON.stringify({
+                    text: "plain transcript",
+                    words: [
+                        {
+                            text: "Hi",
+                            type: "word",
+                            speaker_id: "speaker_0",
+                            start: 12.3,
+                        },
+                    ],
+                }),
+                { status: 200 },
+            ),
+        );
+        vi.stubGlobal("fetch", fetchSpy);
+
+        const result = await elevenLabsTranscribe({
+            apiKey: "k",
+            model: "scribe_v2",
+            file: fakeFile(),
+            diarize: false,
+            timeoutMs: 5000,
+        });
+
+        expect(result.text).toBe("plain transcript");
+        expect(result.speakerCount).toBe(0);
+    });
+
+    it("prefixes diarized turns with [mm:ss] and [hh:mm:ss] timestamps from words[].start", async () => {
+        const fetchSpy = vi.fn().mockResolvedValue(
+            new Response(
+                JSON.stringify({
+                    words: [
+                        {
+                            text: "Hello",
+                            type: "word",
+                            speaker_id: "speaker_0",
+                            start: 0,
+                        },
+                        {
+                            text: " ",
+                            type: "spacing",
+                            speaker_id: "speaker_0",
+                            start: 0.4,
+                        },
+                        {
+                            text: "there",
+                            type: "word",
+                            speaker_id: "speaker_0",
+                            start: 0.5,
+                        },
+                        {
+                            text: "Good",
+                            type: "word",
+                            speaker_id: "speaker_1",
+                            start: 3661.9,
+                        },
+                        {
+                            text: " ",
+                            type: "spacing",
+                            speaker_id: "speaker_1",
+                            start: 3662.3,
+                        },
+                        {
+                            text: "morning",
+                            type: "word",
+                            speaker_id: "speaker_1",
+                            start: 3662.4,
+                        },
+                    ],
+                }),
+                { status: 200 },
+            ),
+        );
+        vi.stubGlobal("fetch", fetchSpy);
+
+        const result = await elevenLabsTranscribe({
+            apiKey: "k",
+            model: "scribe_v2",
+            file: fakeFile(),
+            diarize: true,
+            timeoutMs: 5000,
+        });
+
+        expect(result.text).toBe(
+            "[00:00] Speaker 1: Hello there\n[01:01:01] Speaker 2: Good morning",
+        );
+        expect(result.speakerCount).toBe(2);
+    });
+
+    it("clamps small negative float start timestamps to [00:00] without failing validation", async () => {
+        const fetchSpy = vi.fn().mockResolvedValue(
+            new Response(
+                JSON.stringify({
+                    words: [
+                        {
+                            text: "Hello",
+                            type: "word",
+                            speaker_id: "speaker_0",
+                            start: -0.05,
+                        },
+                    ],
+                }),
+                { status: 200 },
+            ),
+        );
+        vi.stubGlobal("fetch", fetchSpy);
+
+        const result = await elevenLabsTranscribe({
+            apiKey: "k",
+            model: "scribe_v2",
+            file: fakeFile(),
+            diarize: true,
+            timeoutMs: 5000,
+        });
+
+        expect(result.text).toBe("[00:00] Speaker 1: Hello");
+    });
+
     it("throws on an empty transcript", async () => {
         const fetchSpy = vi
             .fn()
