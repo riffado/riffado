@@ -154,7 +154,12 @@ function safePathname(request: Request): string {
 // providers. OpenAI/Groq use the `context_length_exceeded` code, but
 // providers reached through a custom `baseURL` (OpenRouter, Together,
 // local servers) report it under different codes or only in the message,
-// so we also match on common message phrasing. Used purely for
+// so we also match on common message phrasing. llama.cpp's server sends
+// `type: "exceed_context_size_error"` with "request (N tokens) exceeds the
+// available context size (M tokens)" or "input (N tokens) is larger than
+// the max context size (M tokens)"; older builds send the same phrases
+// without token counts under other types, and "Context size has been
+// exceeded." when the KV cache fills mid-request. Used purely for
 // classification; the outbound message is always our own fixed copy.
 function isContextLengthError(error: OpenAIAPIError): boolean {
     const code = typeof error.code === "string" ? error.code.toLowerCase() : "";
@@ -165,13 +170,20 @@ function isContextLengthError(error: OpenAIAPIError): boolean {
     ) {
         return true;
     }
+    const type = typeof error.type === "string" ? error.type.toLowerCase() : "";
+    if (type === "exceed_context_size_error") {
+        return true;
+    }
     const message = (error.message ?? "").toLowerCase();
     return (
         message.includes("context length") ||
         message.includes("context window") ||
         message.includes("maximum context") ||
         message.includes("too many tokens") ||
-        message.includes("reduce the length")
+        message.includes("reduce the length") ||
+        message.includes("exceeds the available context size") ||
+        message.includes("larger than the max context size") ||
+        message.includes("context size has been exceeded")
     );
 }
 
