@@ -16,7 +16,7 @@ export function requireBaseURL({
     if (!hasAddress(provider, baseUrl)) {
         throw new AppError(
             ErrorCode.AI_PROVIDER_ADDRESS_MISSING,
-            `${provider} has no address saved. Add its address in Settings, then try again.`,
+            `${provider} has no address saved. Add its address in Settings. If its key is from OpenAI, use https://api.openai.com/v1.`,
             400,
         );
     }

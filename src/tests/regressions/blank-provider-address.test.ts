@@ -308,7 +308,7 @@ describe.each([
     ["Custom", null],
     ["My proxy", null],
 ])("%s without a saved address", (provider, baseUrl) => {
-    const message = `${provider} has no address saved. Add its address in Settings, then try again.`;
+    const message = `${provider} has no address saved. Add its address in Settings. If its key is from OpenAI, use https://api.openai.com/v1.`;
 
     it("sends no transcript anywhere for a summary", async () => {
         const sent = stubFetch(chatAnswer("{}"));
@@ -370,6 +370,18 @@ it("transcribes with OpenAI when an OpenAI provider has no address", async () =>
         { success: true, text: "hello" },
     );
     expect(sent[0]?.url).toBe("https://api.openai.com/v1/audio/transcriptions");
+});
+
+it("sends an OpenAI key to OpenAI once the address from the error is saved", async () => {
+    const sent = stubFetch(chatAnswer("Weekly planning"));
+    savedRows({
+        credential: { provider: "Groq", baseUrl: "https://api.openai.com/v1" },
+    });
+
+    await generateTitleFromTranscription("user-1", "transcript");
+
+    expect(sent[0]?.url).toBe("https://api.openai.com/v1/chat/completions");
+    expect(sent[0]?.body).toMatchObject({ model: "gpt-6-luna" });
 });
 
 describe("saving a provider", () => {
