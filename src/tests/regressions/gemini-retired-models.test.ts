@@ -132,10 +132,11 @@ function savedCredential(
     ]);
     (db.select as Mock).mockImplementation(() => ({
         from: (table: unknown) => ({
-            where: () => ({
-                limit: async () => rows.get(table) ?? [],
-                orderBy: async () => rows.get(table) ?? [],
-            }),
+            where: () =>
+                Object.assign(Promise.resolve(rows.get(table) ?? []), {
+                    limit: async () => rows.get(table) ?? [],
+                    orderBy: async () => rows.get(table) ?? [],
+                }),
         }),
     }));
 }

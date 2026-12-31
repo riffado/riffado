@@ -65,7 +65,10 @@ const credential = {
 function selectReturning(terminal: "limit" | "orderBy", rows: unknown[]) {
     (db.select as Mock).mockReturnValueOnce({
         from: () => ({
-            where: () => ({ [terminal]: () => Promise.resolve(rows) }),
+            where: () =>
+                Object.assign(Promise.resolve(rows), {
+                    [terminal]: () => Promise.resolve(rows),
+                }),
         }),
     });
 }

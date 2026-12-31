@@ -199,9 +199,11 @@ function credentialRow(c: {
 function mockLimit(rows: unknown[]) {
     (db.select as Mock).mockReturnValueOnce({
         from: vi.fn().mockReturnValue({
-            where: vi.fn().mockReturnValue({
-                limit: vi.fn().mockResolvedValue(rows),
-            }),
+            where: vi.fn().mockReturnValue(
+                Object.assign(Promise.resolve(rows), {
+                    limit: vi.fn().mockResolvedValue(rows),
+                }),
+            ),
         }),
     });
 }

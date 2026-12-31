@@ -434,7 +434,33 @@ describe("settings that can't do anything yet", () => {
         expect(screen.queryByText("Name recordings automatically")).toBeNull();
         expect(screen.queryByText("Send titles to Plaud")).toBeNull();
         expect(
-            screen.getByRole("link", { name: "add a provider" }),
+            screen.getByRole("button", { name: "add a provider" }),
+        ).not.toBeNull();
+    });
+
+    it.each([
+        "Add a provider",
+        "add a provider",
+    ])("adds a provider without leaving Transcription (%s)", async (name) => {
+        renderSettingsWith([], "#transcription");
+        fireEvent.click(await screen.findByRole("button", { name }));
+
+        fireEvent.click(
+            within(await screen.findByRole("dialog")).getByRole("button", {
+                name: /^OpenAI/,
+            }),
+        );
+        const dialog = within(screen.getByRole("dialog"));
+        fireEvent.change(dialog.getByLabelText("API key"), {
+            target: { value: "sk-test" },
+        });
+        fireEvent.click(dialog.getByRole("button", { name: "Add OpenAI" }));
+
+        // The mocked list endpoint answers with OpenRouter.
+        expect(await screen.findByText("OpenRouter")).not.toBeNull();
+        expect(screen.queryByRole("dialog")).toBeNull();
+        expect(
+            screen.getByRole("heading", { level: 1, name: "Transcription" }),
         ).not.toBeNull();
     });
 
@@ -465,6 +491,19 @@ describe("settings that can't do anything yet", () => {
         expect(
             screen.queryByText(/Automatic summaries appear once you/),
         ).toBeNull();
+    });
+
+    it("says what stops working before deleting a provider", async () => {
+        renderSettingsWith(SUMMARY_PROVIDERS, "#ai");
+        fireEvent.click(
+            await screen.findByRole("button", { name: "Delete OpenAI" }),
+        );
+        const dialog = await screen.findByRole("alertdialog", {
+            name: "Delete OpenAI?",
+        });
+        expect(dialog.textContent).toContain(
+            "new recordings won't be transcribed or summarized until you choose another one",
+        );
     });
 
     it("drops the Automatic group from Export & backup", async () => {

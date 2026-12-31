@@ -83,7 +83,11 @@ function selectChain() {
             table = t;
             return c;
         },
-        where: () => c,
+        // Every transcript is read, so that lookup ends at `where`.
+        where: () =>
+            table === transcriptions
+                ? Promise.resolve(selectResults.get(table)?.shift() ?? [])
+                : c,
         for: () => c,
         // `orderBy` terminates the credentials lookup in
         // generate-summary.ts / generate-title.ts (no trailing `.limit()`

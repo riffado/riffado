@@ -15,6 +15,7 @@ import { decryptText } from "@/lib/encryption/fields";
 import { env } from "@/lib/env";
 import { isAdminEmail } from "@/lib/hosted/admin/guard";
 import { initialSettingsFromRow } from "@/lib/settings/initial-settings";
+import { resolvePrimaryTranscript } from "@/lib/v1/serialize";
 import { serializeRecording } from "@/types/recording";
 
 export default async function DashboardPage() {
@@ -100,7 +101,14 @@ export default async function DashboardPage() {
         listUserProviders(session.user.id),
     ]);
     const summaryIds = new Set(userSummaryRows.map((r) => r.recordingId));
-    const transcriptIds = new Set(userTranscriptions.map((t) => t.recordingId));
+    // A recording can have a transcript per source; the library shows one.
+    const preferredSource = settingsRow?.preferredTranscriptSource ?? "plaud";
+    const primaryTranscripts = [
+        ...Map.groupBy(userTranscriptions, (t) => t.recordingId).values(),
+    ]
+        .map((rows) => resolvePrimaryTranscript(rows, preferredSource))
+        .filter((t) => t !== null);
+    const transcriptIds = new Set(primaryTranscripts.map((t) => t.recordingId));
 
     // Content fields are encrypted at rest; decrypt server-side (this is
     // an RSC — client never sees a key) before serializing for the
@@ -120,7 +128,7 @@ export default async function DashboardPage() {
     );
 
     const transcriptionMap = new Map(
-        userTranscriptions.map((t) => [
+        primaryTranscripts.map((t) => [
             t.recordingId,
             {
                 text: decryptText(t.text),

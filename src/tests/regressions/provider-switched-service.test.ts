@@ -84,9 +84,9 @@ function selectReturning(
     (db.select as Mock).mockReturnValueOnce({
         from: () => ({
             where: () =>
-                terminal
-                    ? { [terminal]: () => Promise.resolve(rows) }
-                    : Promise.resolve(rows),
+                Object.assign(Promise.resolve(rows), {
+                    ...(terminal && { [terminal]: async () => rows }),
+                }),
         }),
     });
 }
