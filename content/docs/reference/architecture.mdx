@@ -93,15 +93,17 @@ feature code.
 ## Transcription
 
 Transcription happens server-side via whichever OpenAI-compatible
-provider the user configured. Per-recording choice of provider and
-model, changeable from the workstation panel. See
+provider the user configured, or in the browser via Transformers.js.
+The server provider is an account-wide choice under Settings →
+Transcription; a recording's action menu offers Transcribe (or
+Re-transcribe) with that provider and Transcribe in browser. See
 [AI providers](../guides/ai-providers).
 
 ## Routes
 
 - `src/app/(app)/` — authenticated routes (dashboard, recordings,
-  settings, workstation).
-- `src/app/(auth)/` — login, register, OTP screens.
+  settings).
+- `src/app/(auth)/` — login, register, password reset screens.
 - `src/app/(docs)/` — this docs site.
 - `src/app/api/` — internal routes (session-authenticated).
 - `src/app/api/v1/` — public, key-authenticated, stable read surface.

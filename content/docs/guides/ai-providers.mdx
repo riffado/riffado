@@ -8,18 +8,26 @@ that exposes an OpenAI-compatible API works: OpenAI itself, Groq,
 OpenRouter, Together, Azure OpenAI, LM Studio, Ollama, and anything else
 that speaks the same wire format.
 
-You can configure multiple providers and pick which one runs
-transcription and which runs summarization on a per-recording basis.
+You can configure multiple providers and choose one for transcription
+and one for summaries and titles. The same provider can do both.
 
 ## Adding a provider
 
-**Settings → AI providers → Add provider** opens a dialog with a preset
-list. Each preset pre-fills `baseURL`, default model, and a hint about
-which API surface the transcription worker should use:
+**Settings → AI for summaries → Providers → Add provider** opens the
+**Add a provider** dialog. The Transcription page links there too
+(**Add a provider**, or **Add or edit providers** once you have one),
+because both pages share one provider list.
+
+The dialog shows a grid of services in two groups, **Cloud services**
+and **On your server**, plus an **Another service** tile for anything
+else. Each service pre-fills `baseURL`, default model, and the API
+surface the transcription worker should use:
 
 - **Whisper-style** (`/v1/audio/transcriptions`, multipart upload) — the
   classic OpenAI Whisper surface. Used by OpenAI, Groq Whisper, Together
   Whisper, LM Studio, Ollama.
+- **Gemini-style** (Google's native `generateContent` API with inline
+  audio, `x-goog-api-key` auth). Used by Google Gemini.
 - **Chat-style** (`/v1/chat/completions` with an `input_audio` content
   part) — for providers that expose audio-input LLMs instead of a
   dedicated transcription endpoint. Used by OpenRouter routing
@@ -30,38 +38,64 @@ which API surface the transcription worker should use:
   `gpt-4o-transcribe-diarize` model also returns speaker labels, through
   the regular Whisper-style endpoint.
 
-Pick a preset, paste your API key, choose a default model, save. Repeat
-for additional providers.
+Pick a service, then fill in the form:
 
-## Preset reference
+- **API key**: the key from your account with that service. For LM
+  Studio and Ollama any text works if your server doesn't check keys.
+- **Address**: the service's `baseURL`, shown as a line with
+  **Change**. Leave it alone unless you need a different endpoint.
+- **Model**: the default model (see [Choosing models](#choosing-models)).
+- **Use it for**: tick **Transcription**, **Summaries and titles**, or
+  both. Each row says whether the provider becomes your default or
+  replaces the current one.
 
-| Preset      | Base URL                                     | Notes                                                            |
-| ----------- | -------------------------------------------- | ---------------------------------------------------------------- |
-| OpenAI      | *(blank, defaults to api.openai.com)*        | Production quality; `whisper-1`, `gpt-4o-transcribe`             |
-| Groq        | `https://api.groq.com/openai/v1`             | Free Whisper API, very fast                                      |
-| OpenRouter  | `https://openrouter.ai/api/v1`               | Chat-style transcription; many summarization models in one key   |
-| Together AI | `https://api.together.xyz/v1`                | Cost-effective, broad model selection                            |
-| Azure       | `https://<resource>.openai.azure.com/...`    | Enterprise compliance, deployment-scoped URLs                    |
-| ElevenLabs  | `https://api.elevenlabs.io/v1`               | Scribe transcription; speaker labels; auto language detection    |
-| LM Studio   | `http://localhost:1234/v1`                   | Local, 100% offline                                              |
-| Ollama      | `http://localhost:11434/v1`                  | Local, easy model management                                     |
-| Custom      | *(freeform)*                                 | Anything else OpenAI-compatible                                  |
+Then click the add button (**Add OpenAI**, **Add Groq** and so on).
+Repeat for additional providers. To change a saved provider later, use
+the pencil button on its card under **AI for summaries → Providers**.
 
-LM Studio and Ollama presets default to `http://localhost`. From inside
-a Docker container, `localhost` is the container itself, not the host
-machine — use `http://host.docker.internal:<port>` on Mac/Windows, or
+### Another service
+
+**Another service** (the `Custom` preset internally) is for any other
+OpenAI-compatible endpoint, for example a server on your network. It
+asks for an **Address** (the `baseURL`, required), an **API key**, and
+a model name typed by hand. Its transcription uses the Whisper-style
+surface.
+
+## Service reference
+
+| Service       | Group           | Base URL                              | Notes                                                          |
+| ------------- | --------------- | ------------------------------------- | -------------------------------------------------------------- |
+| OpenAI        | Cloud services  | *(blank, defaults to api.openai.com)* | `whisper-1`, `gpt-4o-transcribe`, `gpt-4o-transcribe-diarize`  |
+| Groq          | Cloud services  | `https://api.groq.com/openai/v1`      | Fast Whisper models                                            |
+| Together AI   | Cloud services  | `https://api.together.xyz/v1`         | Whisper and Parakeet                                           |
+| OpenRouter    | Cloud services  | `https://openrouter.ai/api/v1`        | Chat-style transcription; many summarization models in one key |
+| Google Gemini | Cloud services  | *(blank, Google's default endpoint)*  | Gemini-style transcription                                     |
+| ElevenLabs    | Cloud services  | `https://api.elevenlabs.io/v1`        | Scribe; transcription only; speaker labels                     |
+| LM Studio     | On your server  | `http://localhost:1234/v1`            | Local; not offered on the hosted instance                      |
+| Ollama        | On your server  | `http://localhost:11434/v1`           | Local; not offered on the hosted instance                      |
+| Another service | *(own tile)*  | *(you enter it under Address)*        | Anything else OpenAI-compatible                                |
+
+On the hosted instance the **On your server** group is hidden, and the
+address of any provider must be public: the hosted app can't reach
+private addresses.
+
+LM Studio and Ollama default to `http://localhost`. From inside a
+Docker container, `localhost` is the container itself, not the host
+machine. Use `http://host.docker.internal:<port>` on Mac/Windows, or
 the Docker bridge IP on Linux, to reach an AI server running on the
 host. If you run Ollama in the same Docker network as Riffado, use the
 service hostname (`http://ollama:11434/v1`).
 
 ## Choosing models
 
-The preset list ships with a curated set of known transcription model
-ids per provider. When the API exposes structured capability metadata
-(today only OpenRouter), the Add/Edit dialog can fetch the live list of
-audio-capable models for you. For everyone else, the curated list drives
-the dropdown and a **Custom…** option lets you type an id by hand for
-new releases that ship before our next version bump.
+Riffado ships a curated set of known transcription model ids per
+service. When the API exposes structured capability metadata (today
+only OpenRouter), the dialog fetches the live list of audio-capable
+models once you paste your key. For everyone else, the curated list
+drives the **Model** dropdown, and its last option, **Type a model
+name…**, lets you type an id by hand for new releases that ship before
+our next version bump. LM Studio, Ollama and Another service have no
+list; you type the model name.
 
 Summarization is more forgiving — any chat model that follows the
 OpenAI `chat/completions` shape works. Pick something fast and cheap
@@ -73,27 +107,28 @@ specific reason to use a larger model.
 Two providers can return speaker-labelled transcripts, controlled
 differently:
 
-- **ElevenLabs Scribe** — diarization is controlled by **Settings →
-  Transcription → Speaker labels**. Turning it on splits the transcript
-  by speaker:
+- **ElevenLabs Scribe**: diarization is controlled by **Settings →
+  Transcription → Separate speakers**. Turning it on splits the
+  transcript by speaker:
 
   ```
   Speaker 1: Hallo zusammen, schön dass ihr da seid.
   Speaker 2: Guten Morgen, lass uns anfangen.
   ```
 
-  An optional "Expected speakers" hint (1–32, or Auto) can improve
-  diarization accuracy but is not a hard limit.
-- **OpenAI `gpt-4o-transcribe-diarize`** — diarization is selected by
-  picking that model as the provider's default (or per-recording)
-  model, not by the Speaker labels toggle. The toggle has no effect on
-  OpenAI's output either way.
+  An optional **Expected speakers** hint (1–32, or Auto), shown while
+  Separate speakers is on, can improve diarization accuracy but is not
+  a hard limit.
+- **OpenAI `gpt-4o-transcribe-diarize`**: diarization is selected by
+  picking that model as the provider's default model, not by the
+  Separate speakers toggle. The toggle has no effect on OpenAI's output
+  either way.
 
 Providers other than these two ignore diarization entirely and return
 an unlabeled transcript.
 
 Language is auto-detected by default (**Settings → Transcription →
-Default transcription language → Auto-detect**), so German recordings
+Language → Detect automatically**), so German recordings
 need no configuration; ElevenLabs Scribe returns the detected language
 alongside the transcript. Set an explicit language only to override
 auto-detect for noisy recordings or close-language mixups.
@@ -113,30 +148,48 @@ transcription and summarization stay on your hardware.
 
 ## Switching the active provider
 
-On any recording, the workstation panel exposes a transcription provider
-picker and a summary provider picker. Changes apply immediately; you can
-re-run a transcription with a different provider if the first result was
-poor.
+The provider choice is account-wide, not per recording:
+
+- **Transcription**: pick a card under **Settings → Transcription**.
+  On the hosted instance, Mynah (included with a paid plan) is one of
+  the cards.
+- **Summaries and titles**: pick a card under **Settings → AI for
+  summaries → Providers**. Transcription-only providers such as
+  ElevenLabs can't be picked here.
+
+Changes apply immediately. To re-run a transcription after switching,
+open the recording's **More actions** menu (the `…` button, or
+right-click the row in the library) and choose **Re-transcribe**.
+**Transcribe in browser** runs Whisper locally instead. Without a
+server transcription provider, only **Transcribe in browser** is
+offered. The same menu has **Summarize** (or **Regenerate summary**)
+with a submenu of summary styles for that recording.
 
 ## Auto-summarize after transcription
 
-**Settings → Summary → Auto-generate summary after transcription** turns
-the summary pipeline into a one-shot flow. When the toggle is on, every
-**successful transcription** also generates a summary immediately
-afterward — including manual transcribes, auto-transcribes after sync,
-and re-transcribes. The toggle is independent from Auto-transcribe;
-each governs its own trigger.
+**Settings → AI for summaries → Summaries → Summarize after
+transcription** turns the summary pipeline into a one-shot flow. When
+the toggle is on, every **successful transcription** also generates a
+summary immediately afterward, including manual transcribes,
+auto-transcribes after sync, and re-transcribes. The toggle is
+independent from **Transcribe new recordings automatically** on the
+Transcription page (shown once a transcription provider exists); each
+governs its own trigger.
 
-The auto path is opt-in (default off) — it costs an extra AI provider
-call per recording. You can pick a separate preset for auto-mode
-("Preset for auto-summary") so meeting recordings can default to
-"Meeting Notes" while you keep "General" for the manual button.
+The auto path is opt-in (default off) because it costs an extra AI
+provider call per recording. While it is on, **Style for automatic
+summaries** lets automatic summaries use a different style from your
+default **Summary style**, so meeting recordings can default to
+"Meeting Notes" while you keep "General Summary" for the manual
+**Summarize** action. "Same as default" uses the summary style.
 
-Auto-summary requires your own enhancement or transcription provider
-configured in Settings → AI providers. Hosted accounts using only the
-included Mynah transcription (no self-added provider) won't produce
-auto-summaries — Mynah is transcription-only. Add your own provider to
-use this feature.
+Auto-summary requires your own provider that can write summaries.
+Until you add one, the toggle is hidden and the page reads
+"Automatic summaries appear once you add a provider". Hosted accounts
+using only the included Mynah transcription (no self-added provider)
+won't produce auto-summaries, because Mynah is transcription-only. Add
+your own provider under **AI for summaries → Providers** to use this
+feature.
 
 ### Cost guardrails
 
@@ -150,8 +203,8 @@ recordings or an upgrade to a premium model can add up. Two safeguards:
   is exhausted, the transcript still saves, the recording goes through
   without a summary, and a `summary.failed` event is emitted with a
   `rate limit` error so your monitoring picks it up. The manual
-  "Generate summary" button is **not** throttled — you stay in the
-  loop there.
+  **Summarize** action is **not** throttled, so you stay in the loop
+  there.
 - **Pick the cheap model.** The endpoint reuses the user's enhancement
   provider (or falls back to the transcription provider). If the
   configured default model id contains `whisper` (i.e. the user only
@@ -166,8 +219,8 @@ recordings or an upgrade to a premium model can add up. Two safeguards:
   | `openrouter`               | `openai/gpt-4o-mini`                           |
   | anything else              | `gpt-4o-mini`                                  |
 
-  Override the default model in Settings → AI providers if you want a
-  different tradeoff.
+  To use a different model, edit the provider (pencil button under
+  **Settings → AI for summaries → Providers**) and change **Model**.
 
 ### Stale summaries on re-transcribe
 
@@ -177,15 +230,16 @@ appearing alongside a stale summary, Riffado deletes the existing
 summary row in the same transaction that overwrites the user's own
 ('riffado'-sourced) transcript. If auto-summary is on, a fresh summary
 is generated immediately. If it's off, the recording shows no summary
-until you click "Generate summary" manually.
+until you choose **Summarize** manually.
 
 ### Failure semantics
 
 Failure is isolated: if the summary call dies, the transcript is still
 saved, the `transcription.completed` event still fires, and a
-`summary.failed` event surfaces the error to your webhook receiver. The
-manual "Generate summary" button on the recording still works.
+`summary.failed` event surfaces the error to your webhook receiver.
+The manual **Summarize** action on the recording still works.
 
-Custom prompts saved under your summary prompt configuration are not
-yet wired into auto-mode; pick a built-in preset (General, Meeting
-Notes, Key Points, Action Items) for the auto path.
+Prompts you write under **Your summary prompts** are not yet wired
+into auto-mode: **Style for automatic summaries** offers only "Same as
+default" and the built-in styles (General Summary, Meeting Notes, Key
+Points, Action Items).

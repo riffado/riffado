@@ -4,61 +4,93 @@ description: Export your recordings, transcripts, and audio so you can leave at 
 ---
 
 Riffado has two separate export paths, deliberately. They serve
-different jobs:
+different jobs. Both live under **Settings → Export & backup →
+Download**:
 
-- **`/api/backup`** — a complete JSON archive of every recording row
-  and transcript that belongs to you. Built for full disaster
-  recovery and migration off the instance.
-- **`/api/export`** — every recording's transcript flattened into one
-  human-readable file (`txt`, `srt`, `vtt`) or a `json` dump. Built
-  for handing transcripts to other tools, not for backup.
+- **Full backup** (`/api/backup`): a zip with every recording's
+  audio, transcript and summary, plus a `manifest.json`. Built for
+  full disaster recovery and migration off the instance.
+- **Export text** (`/api/export`): every recording's transcript
+  flattened into one human-readable file (`txt`, `srt`, `vtt`) or a
+  `json` dump. Built for handing transcripts to other tools, not for
+  backup.
 
-The audio files themselves live in your configured storage backend
-(local volume or S3 bucket) and are backed up the same way you'd back
-up any other binary blob.
+## Full backup
 
-## Backup the database state
+**Settings → Export & backup → Full backup → Create full backup** (or
+`POST /api/backup`) queues a backup job. The archive is built in the
+background, so large libraries take a few minutes. The row shows
+"Building your archive…" while it runs, then "Backup ready" with the
+recording count, size and a **Download** button. You also get an email
+with the download link when it's ready, if the instance can send email
+(see [Email (SMTP) setup](../self-hosting/email-smtp)).
 
-**Settings → Export/Backup → Create Backup** (or `POST /api/backup`)
-produces a single JSON file:
+- At most one backup builds at a time. Clicking again while one is
+  running returns the running job.
+- Within 24 hours of a finished backup, a new request returns that
+  backup instead of building another one.
+- A finished backup stays downloadable for 7 days, then expires and
+  is deleted from storage. Create a new one to download it again.
+
+The zip holds one folder per recording, named after its start time
+and id, plus a manifest at the root:
+
+```text
+manifest.json
+2026-05-13T12-00-00-000Z_<recordingId>/
+  audio.mp3
+  transcript.txt
+  summary.json
+```
+
+`manifest.json` lists every recording and which of its files made it
+into the archive:
 
 ```json
 {
-  "version": "1.0",
+  "version": "2.0",
   "createdAt": "2026-05-13T12:00:00.000Z",
   "userId": "...",
+  "audioOmittedCount": 0,
   "recordings": [
     {
       "id": "...",
       "filename": "Team standup",
-      "duration": 1820,
       "startTime": "...",
       "endTime": "...",
+      "duration": 1820,
       "filesize": 1234567,
       "deviceSn": "...",
-      "transcription": {
-        "text": "Plaintext transcript text...",
-        "provider": "...",
-        "model": "..."
-      }
+      "audio": { "included": true, "path": "<folder>/audio.mp3" },
+      "transcript": { "included": true, "path": "<folder>/transcript.txt" },
+      "summary": { "included": true, "path": "<folder>/summary.json" }
     }
   ]
 }
 ```
 
+A recording whose audio can't be read (missing from storage, storage
+unreachable, stream interrupted) doesn't fail the backup. Its `audio`
+entry has `included: false` and a `reason`, and `audioOmittedCount`
+counts those recordings.
+
 The archive is **plaintext**. Riffado's at-rest encryption decrypts
 all fields before serialization because the backup is *your* export of
-your own data — you own it from this point. Treat the file the same
+your own data; you own it from this point. Treat the file the same
 way you'd treat an unencrypted database dump: store it encrypted,
 restrict access, don't email it.
 
-The backup does **not** include audio files. Back those up separately.
+While it is downloadable, the archive itself sits in the instance's
+configured storage backend under `exports/{userId}/`.
 
-## Backup the audio files
+## Back up the audio volume or bucket
+
+The full backup is a per-user export. Operators should still back up
+the storage backend itself:
 
 - **Local storage backend.** The Docker volume that mounts at
   `/app/audio` inside the container holds every audio file. Snapshot
-  it the same way you snapshot any other volume — `restic`, `rsync`,
+  it the same way you snapshot any other volume: `restic`, `rsync`,
   ZFS snapshots, your choice.
 - **S3 backend.** Whichever bucket you configured already lives
   outside the instance. Enable versioning, cross-region replication,
@@ -80,21 +112,22 @@ into a single file:
 | `srt`  | SubRip subtitles, all recordings concatenated            |
 | `vtt`  | WebVTT subtitles, all recordings concatenated            |
 
-The default format is whatever you set as **Settings → Export/Backup
-→ Default export format**, falling back to `json`. The **Export All**
-button in that same panel calls this endpoint.
+The default format is whatever you set as **Settings → Export &
+backup → Format for text exports** (JSON, TXT, SRT or VTT), falling
+back to `json`. The **Export text** button in that same group calls
+this endpoint and downloads the file right away.
 
 ## Restore
 
-There is no `POST /api/backup/restore` endpoint today. The backup file
-is the export half of the contract — it lets you leave the instance
-with your data intact, which is what "export parity" guarantees. If
-you need to import a backup into a fresh instance, the supported path
-is a Postgres-level restore (the snapshot of the database volume), not
-a JSON re-import.
+There is no `POST /api/backup/restore` endpoint today. The backup
+archive is the export half of the contract: it lets you leave the
+instance with your data intact, which is what "export parity"
+guarantees. If you need to move a whole instance, the supported path
+is a Postgres-level restore (the snapshot of the database volume)
+plus the audio volume or bucket, not an archive re-import.
 
 If you need a programmatic re-import — for migrating between
-self-host instances, for instance — file an issue with the use case.
+self-host instances, for instance, file an issue with the use case.
 It's a deliberate gap, not an oversight, and the right shape depends
 on the use case.
 
@@ -104,7 +137,7 @@ A reminder, because this trips people up:
 
 - **In the database**, sensitive fields are encrypted at rest with
   AES-256-GCM (see [Encryption at rest](../reference/encryption-at-rest)).
-- **In a backup file produced by `/api/backup`**, those fields are
-  decrypted before serialization. Your responsibility from there.
+- **In a full backup archive**, those fields are decrypted before
+  serialization. Your responsibility from there.
 - **Audio files in storage** are *not* encrypted by Riffado's
-  app-layer encryption — use bucket-level SSE if you need that.
+  app-layer encryption. Use bucket-level SSE if you need that.
