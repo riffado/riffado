@@ -15,6 +15,7 @@ export type SettingsSection =
     | "transcription"
     | "summary"
     | "storage"
+    | "sign-up"
     | "sync"
     | "plaud-account"
     | "playback"

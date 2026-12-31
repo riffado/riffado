@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Changed
+- Fresh self-host installs close sign-up once the first account exists, so anyone who finds a newly deployed URL can no longer create an account. Installs that already had accounts when they first boot this version keep open sign-up. `DISABLE_REGISTRATION=false` keeps sign-up open, `true` still closes it, and Settings → Server & storage shows the current state. Hosted is unaffected. Adds the `instance_settings` table (migration `0042`) ([#340](https://github.com/riffado/riffado/issues/340)).
+
 ## [0.7.1] - 2026-11-21
 
 ### Fixed

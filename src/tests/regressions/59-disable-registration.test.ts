@@ -8,7 +8,9 @@
  * page guard and the /login register-link hide are UX layered on top.
  *
  * This test verifies the env-schema contract for `DISABLE_REGISTRATION`.
- * The wiring into `src/lib/auth.ts` (`emailAndPassword.disableSignUp`) is
+ * Since #340 the variable is tri-state: unset leaves the decision to the
+ * instance default (see `src/lib/sign-up-policy.ts`). The wiring into
+ * `src/lib/auth.ts` (`emailAndPassword.disableSignUp`) is
  * a single field reference and is not asserted here -- importing `auth.ts`
  * in tests would pull in the Drizzle adapter and require a live DB.
  *
@@ -38,13 +40,15 @@ afterAll(() => {
 });
 
 describe("issue #59: DISABLE_REGISTRATION env contract", () => {
-    it("defaults to false when unset", () => {
-        const parsed = envSchema.parse({});
-        expect(parsed.DISABLE_REGISTRATION).toBe(false);
+    it("is undefined when unset or empty, leaving the instance default", () => {
+        expect(envSchema.parse({}).DISABLE_REGISTRATION).toBeUndefined();
+        expect(
+            envSchema.parse({ DISABLE_REGISTRATION: "" }).DISABLE_REGISTRATION,
+        ).toBeUndefined();
     });
 
-    it("defaults to false for any string other than 'true'", () => {
-        for (const v of ["false", "0", "1", "yes", "TRUE", "True", ""]) {
+    it("is false for any set string other than 'true'", () => {
+        for (const v of ["false", "0", "1", "yes", "TRUE", "True"]) {
             const parsed = envSchema.parse({ DISABLE_REGISTRATION: v });
             expect(
                 parsed.DISABLE_REGISTRATION,

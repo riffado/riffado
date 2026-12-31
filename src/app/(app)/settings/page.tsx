@@ -6,11 +6,12 @@ import { listUserProviders } from "@/lib/ai/list-providers";
 import { emailVerificationRequired } from "@/lib/auth";
 import { requireAuth } from "@/lib/auth-server";
 import { env } from "@/lib/env";
+import { getSignUpStatus } from "@/lib/sign-up-policy";
 
 export default async function SettingsPage() {
     const session = await requireAuth();
 
-    const [providers, devices, [connection]] = await Promise.all([
+    const [providers, devices, [connection], signUp] = await Promise.all([
         listUserProviders(session.user.id),
         db
             .select({
@@ -26,6 +27,7 @@ export default async function SettingsPage() {
             .from(plaudConnections)
             .where(eq(plaudConnections.userId, session.user.id))
             .limit(1),
+        env.IS_HOSTED ? null : getSignUpStatus(),
     ]);
 
     return (
@@ -37,6 +39,7 @@ export default async function SettingsPage() {
             hasPlaudConnection={connection !== undefined}
             account={{ name: session.user.name, email: session.user.email }}
             canChangeEmail={emailVerificationRequired}
+            signUp={signUp}
         />
     );
 }

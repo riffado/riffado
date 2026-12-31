@@ -21,10 +21,10 @@ import { signIn } from "@/lib/auth-client";
 
 interface LoginFormProps {
     /**
-     * Whether the "Create an account" link is shown. False when
-     * `DISABLE_REGISTRATION=true`; the page then says sign-ups are off.
-     * The server-side boundary lives in `src/lib/auth.ts`
-     * (`disableSignUp`); this is UX only.
+     * Whether the "Create an account" link is shown. False while sign-up
+     * is closed (`getSignUpStatus()`); the page then says sign-ups are
+     * off. The server-side boundary lives in `src/lib/auth.ts`; this is
+     * UX only.
      */
     registrationEnabled?: boolean;
     /** Shows the hosted Terms and Privacy line. */

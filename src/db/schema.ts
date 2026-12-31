@@ -1112,3 +1112,23 @@ export const statusJobRuns = pgTable("status_job_runs", {
     failingSince: timestamp("failing_since"),
     updatedAt: timestamp("updated_at").notNull().defaultNow(),
 });
+
+/**
+ * Instance-wide state, one row with id `instance`. Created on first boot
+ * (or first read) by `ensureInstanceSettings`. Not user-scoped.
+ *
+ * `closeSignUpAfterFirstAccount` is decided once, when the row is created:
+ * true when the users table was empty (a fresh install), false when
+ * accounts already existed (an install that predates the setting keeps
+ * open sign-up). `firstAccountClaimedAt` is the sign-up claim that lets
+ * exactly one first account through on a fresh install.
+ */
+export const instanceSettings = pgTable("instance_settings", {
+    id: text("id").primaryKey(),
+    closeSignUpAfterFirstAccount: boolean(
+        "close_sign_up_after_first_account",
+    ).notNull(),
+    firstAccountClaimedAt: timestamp("first_account_claimed_at"),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+});
