@@ -18,13 +18,18 @@ const PLAUD_WEB_ORIGIN = "https://web.plaud.ai";
  *
  * Uses the runtime's native `proxy` option so the same TLS stack handles
  * both proxied and direct requests. Every call is recorded for the `plaud`
- * status part (see `judgePlaudResponse`).
+ * status part (see `judgePlaudResponse`). Pass `apiBase` for calls to the
+ * connection's own API server so a custom host counts as a Plaud API host.
  */
-export function plaudFetch(url: string, init?: RequestInit): Promise<Response> {
+export function plaudFetch(
+    url: string,
+    init?: RequestInit,
+    apiBase?: string,
+): Promise<Response> {
     return trackCall(
         "plaud",
         () => fetchViaPlaudProxy(url, init),
-        (settled) => judgePlaudResponse(settled, { url }),
+        (settled) => judgePlaudResponse(settled, { url, apiBase }),
     );
 }
 

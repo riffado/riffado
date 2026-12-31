@@ -10,12 +10,23 @@ import type { CallOutcome, Settled } from "./record";
 /** The URL of a judged Plaud request. */
 export interface PlaudRequestInfo {
     url: string;
+    /** The connection's API server, when the call goes to it. */
+    apiBase?: string;
+}
+
+function hostOf(url: string): string | null {
+    try {
+        return new URL(url).hostname.toLowerCase();
+    } catch {
+        return null;
+    }
 }
 
 /**
  * Plaud call outcome. 401 is the user's dead or wrong token and 407 is our
  * own proxy rejecting us: neither says anything about Plaud, so neither is
- * recorded. A 403 is an error when a Plaud API host answered it, directly
+ * recorded. A 403 is an error when a Plaud API host (or the connection's own
+ * API server, which may be a custom one) answered it, directly
  * or as the final answer after proxy rotation, since sync is then blocked;
  * from a presigned storage host it is an expired link and is ignored.
  * Server errors, rate limiting, request timeouts and network failures are
@@ -29,7 +40,11 @@ export function judgePlaudResponse(
     const status = settled.value.status;
     if (status === 401 || status === 407) return "ignore";
     if (status === 403) {
-        return isPlaudApiHost(request.url) ? "error" : "ignore";
+        const host = hostOf(request.url);
+        const own = request.apiBase ? hostOf(request.apiBase) : null;
+        return isPlaudApiHost(request.url) || (host !== null && host === own)
+            ? "error"
+            : "ignore";
     }
     if (status >= 500 || status === 408 || status === 429) {
         return "error";
