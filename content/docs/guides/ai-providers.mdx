@@ -54,6 +54,13 @@ the Docker bridge IP on Linux, to reach an AI server running on the
 host. If you run Ollama in the same Docker network as Riffado, use the
 service hostname (`http://ollama:11434/v1`).
 
+Ollama's transcription endpoint only reads WAV audio, so with the Ollama
+preset Riffado converts each recording to 16 kHz mono WAV with ffmpeg
+before uploading it. The Docker image includes ffmpeg; a non-Docker
+install needs `ffmpeg` on `PATH`. The conversion is tied to the preset:
+an Ollama server added as **Custom** receives the stored audio as is and
+rejects it.
+
 ## Choosing models
 
 The preset list ships with a curated set of known transcription model

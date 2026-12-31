@@ -4,6 +4,7 @@ import {
     GeminiTranscribeFormatError,
     GeminiTranscribeSizeError,
 } from "@/lib/transcription/gemini-transcribe";
+import { AudioTranscodeError } from "@/lib/transcription/upload-format";
 
 /**
  * Whether an unattended retry of the same audio against the same provider
@@ -46,7 +47,8 @@ export function classifyTranscribeError(
         error instanceof ElevenLabsFileTooLargeError ||
         error instanceof GeminiTranscribeSizeError ||
         error instanceof GeminiTranscribeFormatError ||
-        error instanceof ChatTranscribeFormatError
+        error instanceof ChatTranscribeFormatError ||
+        error instanceof AudioTranscodeError
     ) {
         return { kind: "permanent" };
     }
