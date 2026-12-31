@@ -6,6 +6,7 @@ import { supportsEnhancement } from "@/lib/ai/provider-presets";
 import { decrypt } from "@/lib/encryption";
 import { decryptJsonField } from "@/lib/encryption/fields";
 import { buildChatCompletionParams } from "./chat-completion-params";
+import { resolveChatModel } from "./chat-model";
 import {
     getDefaultPromptConfig,
     getPromptById,
@@ -90,15 +91,7 @@ export async function generateTitleFromTranscription(
             baseURL: credentials.baseUrl || undefined,
         });
 
-        // Use a lightweight model for title generation
-        // Prefer chat models (gpt-4o-mini, gpt-3.5-turbo) over Whisper models
-        // Fallback to default model if no specific model is set
-        let model = credentials.defaultModel || "gpt-4o-mini";
-
-        // If the model is a Whisper model (for transcription), use a chat model instead
-        if (model.includes("whisper") || model.includes("whisper-")) {
-            model = "gpt-4o-mini";
-        }
+        const model = resolveChatModel(credentials);
 
         // Truncate transcription if too long (to save tokens)
         const maxTranscriptionLength = 2000;
