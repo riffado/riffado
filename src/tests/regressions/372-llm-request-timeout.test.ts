@@ -60,11 +60,12 @@ vi.mock("@/lib/transcription/persist", () => ({
     upsertEnhancement: vi.fn().mockResolvedValue({ committed: true }),
 }));
 
-import { APIConnectionTimeoutError } from "openai";
+import { APIConnectionError, APIConnectionTimeoutError } from "openai";
 import { db } from "@/db";
 import { createChatClient } from "@/lib/ai/chat-client";
 import { generateTitleFromTranscription } from "@/lib/ai/generate-title";
 import { envSchema } from "@/lib/env";
+import { ErrorCode, mapErrorToAppError } from "@/lib/errors";
 import { generateSummaryForRecording } from "@/lib/summary/generate-summary";
 
 afterAll(() => {
@@ -362,8 +363,62 @@ describe("LLM_REQUEST_TIMEOUT_MS over HTTP", () => {
                 model: "local-model",
                 messages: [{ role: "user", content: "long transcript" }],
             }),
-        ).rejects.toMatchObject({ name: "TimeoutError" });
+        ).rejects.toBeInstanceOf(APIConnectionTimeoutError);
         expect(chatRequests).toBe(1);
+    });
+
+    it.each([
+        ["stalls until the deadline", false],
+        ["drops the connection", true],
+    ])("reports a summary as a provider failure when the server sends headers and then %s", async (_name, drops) => {
+        testEnv.LLM_REQUEST_TIMEOUT_MS = drops ? 5000 : 200;
+        const error = vi
+            .spyOn(console, "error")
+            .mockImplementation(() => undefined);
+        let chatRequests = 0;
+        const url = await serve((request, response) => {
+            request.resume();
+            chatRequests += 1;
+            response.writeHead(200, { "content-type": "application/json" });
+            response.write('{"choices":', () => {
+                if (drops) response.destroy();
+            });
+        });
+        mockSummaryLookups({ provider: "Custom", baseUrl: `${url}/v1` });
+
+        const failure = await generateSummaryForRecording(
+            "user-1",
+            "rec-1",
+        ).catch((e: unknown) => e);
+
+        expect(failure).toBeInstanceOf(APIConnectionError);
+        expect(mapErrorToAppError(failure)).toMatchObject({
+            code: ErrorCode.UPSTREAM_BAD_RESPONSE,
+            statusCode: 502,
+        });
+        expect(error).toHaveBeenCalledOnce();
+        expect(String(error.mock.calls[0]?.[0])).toContain(
+            "[ai] summary request failed: no response",
+        );
+        expect(chatRequests).toBe(1);
+    });
+
+    it("passes on a response that has no body", async () => {
+        const url = await serve((request, response) => {
+            request.resume();
+            response.writeHead(204).end();
+        });
+        const client = createChatClient(
+            { provider: "Custom", baseUrl: `${url}/v1` },
+            "test-key",
+        );
+
+        await expect(
+            client.chat.completions.create({
+                model: "local-model",
+                messages: [{ role: "user", content: "hi" }],
+            }),
+        ).resolves.toBeNull();
     });
 
     it("waits for a slow model that answers within the deadline", async () => {

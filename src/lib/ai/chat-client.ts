@@ -11,21 +11,28 @@ function parseJson(text: string): unknown {
     }
 }
 
+function unwrapErrorList(text: string): string {
+    const body = parseJson(text);
+    return Array.isArray(body) && body.length > 0
+        ? JSON.stringify(body[0])
+        : text;
+}
+
 /**
+ * Fetch a chat response including its body: the SDK only reports a timeout
+ * or a dropped connection as a provider error when `fetch` itself fails.
  * Google wraps the errors of its OpenAI-compatible API in a list, which
  * the SDK can't read: it would report them without a code or message.
  */
-async function fetchWithPlainErrors(
+async function fetchChatResponse(
     input: string | URL | Request,
     init: RequestInit | undefined,
     timeoutMs: number,
 ): Promise<Response> {
     const response = await fetchTranscription(input, init ?? {}, timeoutMs);
-    if (response.ok) return response;
     const text = await response.text();
-    const body = parseJson(text);
     return new Response(
-        Array.isArray(body) && body.length > 0 ? JSON.stringify(body[0]) : text,
+        (response.ok ? text : unwrapErrorList(text)) || null,
         response,
     );
 }
@@ -46,6 +53,6 @@ export function createChatClient(
         baseURL: requireBaseURL(credential),
         timeout: timeoutMs,
         maxRetries: 0,
-        fetch: (input, init) => fetchWithPlainErrors(input, init, timeoutMs),
+        fetch: (input, init) => fetchChatResponse(input, init, timeoutMs),
     });
 }
