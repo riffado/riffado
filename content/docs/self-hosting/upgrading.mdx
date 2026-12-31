@@ -53,8 +53,9 @@ release notes.
 
 The check calls `api.github.com` and caches the answer for five
 minutes. If your instance shouldn't phone home for it at all, set
-`DISABLE_UPDATE_CHECK=true` in your `.env` and the badge disappears
-unconditionally.
+`DISABLE_UPDATE_CHECK=true` for the app container. The bundled
+`docker-compose.yml` doesn't pass it on from `.env`, so add it there; see
+[Variables the bundled compose file doesn't pass on](./environment-variables#variables-the-bundled-compose-file-doesnt-pass-on).
 
 ## Rolling back
 

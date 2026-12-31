@@ -17,9 +17,10 @@ and so on.
 
 Storage is configured for the whole instance through environment
 variables: set `DEFAULT_STORAGE_TYPE=s3` plus the `S3_*` vars listed
-below, then restart the app container. Every user's audio goes to that
-backend. There is no per-user storage setting in the UI, and S3
-credentials never pass through it. See
+below in `.env`, then run `docker compose up -d` to recreate the app
+container. `docker compose restart` isn't enough: it keeps the old
+values. Every user's audio goes to that backend. There is no per-user
+storage setting in the UI, and S3 credentials never pass through it. See
 [Environment variables](./environment-variables) for the full list.
 
 **Settings → Server & storage** shows which backend is active: on a

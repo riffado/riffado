@@ -79,3 +79,27 @@ At server boot, the env loader does two passes:
    front-end build doesn't depend on server-only secrets.
 
 If a value is wrong, the server refuses to start. That's the contract.
+
+## Variables the bundled compose file doesn't pass on
+
+The bundled `docker-compose.yml` hands the app only the variables listed
+under `environment:` of its `app` service. An app variable that isn't
+listed there never reaches the app from `.env`. These are missing:
+
+- `API_TOKEN_HASH_SECRET`
+- `AUTO_SUMMARY_RATE_LIMIT_PER_HOUR`
+- `DISABLE_UPDATE_CHECK`
+- `RATE_LIMIT_TRUST_PROXY_HEADERS`
+- `WEBHOOKS_REQUIRE_PUBLIC_TARGETS`
+
+To use one, add it to that block, for example:
+
+```yaml
+services:
+  app:
+    environment:
+      DISABLE_UPDATE_CHECK: "true"
+```
+
+Then run `docker compose up -d` to recreate the container.
+`docker compose restart` keeps the old values.

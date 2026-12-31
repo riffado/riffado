@@ -134,19 +134,21 @@ Credentials embedded in the URL are rejected.
 
 If you want stricter validation — HTTPS only, public-IP destinations
 only, RFC1918/loopback/link-local/ULA explicitly rejected — set
-`WEBHOOKS_REQUIRE_PUBLIC_TARGETS=true` in your `.env`. Useful if your
-Riffado instance is exposed to other people and you don't want it to
-be usable as an SSRF relay against your private network.
+`WEBHOOKS_REQUIRE_PUBLIC_TARGETS=true` for the app container. The bundled
+`docker-compose.yml` doesn't pass it on from `.env`, so
+[add it there](../self-hosting/environment-variables#variables-the-bundled-compose-file-doesnt-pass-on).
+Useful if your Riffado instance is exposed to other people and you don't
+want it to be usable as an SSRF relay against your private network.
 
 ### Retry behaviour
 
 Webhook deliveries are queued and processed by a background worker. A
 non-2xx response or network failure schedules an exponential-backoff
 retry. After the worker exhausts retries the delivery is marked failed.
-Every delivery, with its status, event, response code and number of
-tries, is listed under **Deliveries** on the webhook's row in **Settings
-→ API & webhooks → Webhooks**, where **Redeliver** queues it again
-(not while the webhook is paused).
+The 100 most recent deliveries, each with its status, event, response
+code and number of tries, are listed under **Deliveries** on the
+webhook's row in **Settings → API & webhooks → Webhooks**, where
+**Redeliver** queues one again (not while the webhook is paused).
 
 ## What writes look like
 
