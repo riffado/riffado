@@ -16,6 +16,7 @@ import {
     SelectValue,
 } from "@/components/ui/select";
 import { Slider } from "@/components/ui/slider";
+import { useFlushOnLeave } from "@/hooks/use-flush-on-leave";
 import { useSettings } from "@/hooks/use-settings";
 import { toast } from "@/lib/toast";
 
@@ -38,6 +39,7 @@ export function PlaybackSection() {
         "waveform",
     );
     const saveTimeoutRef = useRef<NodeJS.Timeout | undefined>(undefined);
+    const pendingSaveRef = useRef<(() => void) | undefined>(undefined);
 
     useEffect(() => {
         const fetchSettings = async () => {
@@ -63,13 +65,13 @@ export function PlaybackSection() {
         fetchSettings();
     }, [setIsLoadingSettings]);
 
-    useEffect(() => {
-        return () => {
-            if (saveTimeoutRef.current) {
-                clearTimeout(saveTimeoutRef.current);
-            }
-        };
-    }, []);
+    const flushPendingSave = () => {
+        clearTimeout(saveTimeoutRef.current);
+        const save = pendingSaveRef.current;
+        pendingSaveRef.current = undefined;
+        save?.();
+    };
+    useFlushOnLeave(flushPendingSave);
 
     const handlePlaybackSettingChange = async (
         updates: {
@@ -98,16 +100,13 @@ export function PlaybackSection() {
             setPlayerScrubber(updates.playerScrubber);
         }
 
-        if (saveTimeoutRef.current) {
-            clearTimeout(saveTimeoutRef.current);
-        }
-
         const performSave = async () => {
             try {
                 const response = await fetch("/api/settings/user", {
                     method: "PUT",
                     headers: { "Content-Type": "application/json" },
                     body: JSON.stringify(updates),
+                    keepalive: true,
                 });
 
                 if (!response.ok) {
@@ -137,7 +136,9 @@ export function PlaybackSection() {
         };
 
         if (debounceMs) {
-            saveTimeoutRef.current = setTimeout(performSave, debounceMs);
+            clearTimeout(saveTimeoutRef.current);
+            pendingSaveRef.current = performSave;
+            saveTimeoutRef.current = setTimeout(flushPendingSave, debounceMs);
         } else {
             performSave();
         }
@@ -204,6 +205,7 @@ export function PlaybackSection() {
                             <div className="flex w-56 items-center gap-3 max-sm:w-44">
                                 <Slider
                                     id="default-volume"
+                                    aria-label="Volume"
                                     value={[defaultVolume]}
                                     onValueChange={(value) => {
                                         const volume = value[0] ?? 75;

@@ -1,9 +1,33 @@
 "use client";
 
 import { useTheme as useNextTheme } from "next-themes";
-import { useCallback } from "react";
+import { useCallback, useEffect } from "react";
 
 export type Theme = "light" | "dark" | "system";
+
+/** Where `next-themes` keeps the theme this browser last used. */
+const THEME_STORAGE_KEY = "theme";
+
+function hasNoStoredTheme(): boolean {
+    try {
+        return window.localStorage.getItem(THEME_STORAGE_KEY) === null;
+    } catch {
+        return false;
+    }
+}
+
+/**
+ * Applies the account's saved theme in a browser that has no theme of its
+ * own yet. A theme already chosen in this browser stays. Pass `undefined`
+ * while the saved theme is still loading.
+ */
+export function useSavedTheme(saved: Theme | undefined) {
+    const { setTheme } = useNextTheme();
+    useEffect(() => {
+        if (saved === undefined || saved === "system") return;
+        if (hasNoStoredTheme()) setTheme(saved);
+    }, [saved, setTheme]);
+}
 
 /**
  * Theme manager. Delegates DOM class application and localStorage
@@ -16,12 +40,12 @@ export type Theme = "light" | "dark" | "system";
  *     `theme`/`setTheme`) regardless of next-themes internals.
  *   - One place owns the "also POST to /api/settings/user" side effect.
  *
- * The `initial` argument is intentionally unused at runtime \u2014
- * `next-themes` already restores the active theme from localStorage
- * before hydration via its inline script. We accept it only so
- * existing call sites don't need to be refactored.
+ * `next-themes` restores the active theme from localStorage before
+ * hydration via its inline script; `initial` (the account's saved theme)
+ * only applies in a browser that has none stored.
  */
-export function useTheme(_initial: Theme) {
+export function useTheme(initial: Theme) {
+    useSavedTheme(initial);
     const { theme: rawTheme, setTheme: setNextTheme } = useNextTheme();
 
     // `next-themes` typings allow `theme` to be `undefined` during the

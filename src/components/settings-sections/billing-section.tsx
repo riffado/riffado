@@ -79,6 +79,36 @@ interface BillingState {
 
 const LIVE_STATUSES = new Set(["active", "trialing", "past_due"]);
 
+const ACTIVATION_POLL_MS = 5000;
+const ACTIVATION_MAX_CHECKS = 24;
+
+/** True when Stripe sent the user back after paying (`?checkout=success`). */
+function returnedFromPaidCheckout(): boolean {
+    return (
+        new URLSearchParams(window.location.search).get("checkout") ===
+        "success"
+    );
+}
+
+function forgetPaidCheckout(): void {
+    window.history.replaceState(
+        window.history.state,
+        "",
+        `${window.location.pathname}${window.location.hash}`,
+    );
+}
+
+/** Ask the server to pull the new subscription from Stripe now. */
+async function syncPaidPlan(): Promise<boolean> {
+    try {
+        const res = await fetch("/api/billing/sync", { method: "POST" });
+        if (!res.ok) return false;
+        return ((await res.json()) as { active: boolean }).active;
+    } catch {
+        return false;
+    }
+}
+
 function daysBetween(future: Date, now: Date): number {
     const ms = future.getTime() - now.getTime();
     if (ms <= 0) return 0;
@@ -167,6 +197,7 @@ export function BillingSection() {
     const confirm = useConfirm();
     const [state, setState] = useState<BillingState | null>(null);
     const [loading, setLoading] = useState(true);
+    const [activating, setActivating] = useState(false);
     const [loadError, setLoadError] = useState<string | null>(null);
     const [waiver, setWaiver] = useState(false);
     const [buyingAsBusiness, setBuyingAsBusiness] = useState(false);
@@ -197,7 +228,36 @@ export function BillingSection() {
     }, []);
 
     useEffect(() => {
-        void load();
+        if (!returnedFromPaidCheckout()) {
+            void load();
+            return;
+        }
+        let stopped = false;
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        const check = async (attempt: number) => {
+            const active = await syncPaidPlan();
+            if (stopped) return;
+            if (active || attempt === ACTIVATION_MAX_CHECKS) {
+                forgetPaidCheckout();
+                await load();
+                if (!stopped) setActivating(false);
+                return;
+            }
+            if (attempt === 1) {
+                setActivating(true);
+                await load();
+                if (stopped) return;
+            }
+            timer = setTimeout(
+                () => void check(attempt + 1),
+                ACTIVATION_POLL_MS,
+            );
+        };
+        void check(1);
+        return () => {
+            stopped = true;
+            clearTimeout(timer);
+        };
     }, [load]);
 
     const startCheckout = useCallback(
@@ -220,6 +280,11 @@ export function BillingSection() {
             });
             if (!res.ok) {
                 const body = await res.json().catch(() => ({}));
+                if (body.details?.code === "subscription_not_canceled") {
+                    toast.success(body.error);
+                    await load();
+                    return;
+                }
                 throw new Error(body.error ?? `HTTP ${res.status}`);
             }
             const body = (await res.json()) as {
@@ -475,6 +540,14 @@ export function BillingSection() {
         status = { label: "Active", tone: "ready" };
     }
 
+    const awaitingPlan = activating && !hasLiveSub;
+    if (awaitingPlan) {
+        planName = "Riffado Pro";
+        planNote =
+            "Payment received. Your plan is being activated, which usually takes less than a minute.";
+        status = { label: "Activating", tone: "working" };
+    }
+
     const storageMax = state.entitlements.maxStorageBytes;
     const storageFraction =
         storageMax !== null && storageMax > 0
@@ -552,7 +625,7 @@ export function BillingSection() {
 
     return (
         <div className="flex flex-col gap-10">
-            {state.grace !== null && (
+            {state.grace !== null && !awaitingPlan && (
                 <SettingsCard
                     title={
                         <span className="flex items-center gap-2">
@@ -716,7 +789,7 @@ export function BillingSection() {
                 </SettingsCard>
             </SettingsGroup>
 
-            {!hasLiveSub ? (
+            {awaitingPlan ? null : !hasLiveSub ? (
                 <SettingsGroup
                     title={
                         isTrial

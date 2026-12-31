@@ -32,8 +32,13 @@ const nextConfig: NextConfig = {
     // (`onnxruntime-node`, `sharp`). Browser transcription uses
     // `onnxruntime-web` inside a Web Worker, so stub those native deps
     // for both Next 16's Turbopack build path and the webpack fallback.
+    // It also calls `Object.keys` on `fs` and `path` while loading. The empty
+    // modules Turbopack substitutes have no default export, so that threw and
+    // the worker never started.
     turbopack: {
         resolveAlias: {
+            fs: { browser: "./src/lib/transcription/empty-module.ts" },
+            path: { browser: "./src/lib/transcription/empty-module.ts" },
             "onnxruntime-node": "./src/lib/transcription/empty-module.ts",
             sharp: "./src/lib/transcription/empty-module.ts",
         },
