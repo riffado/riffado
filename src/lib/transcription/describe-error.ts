@@ -29,7 +29,8 @@ function describeOne(value: unknown): string {
  * `TypeError: fetch failed <- SocketError: other side closed (UND_ERR_SOCKET)`.
  * Only those three fields are read, never request headers or bodies, and
  * every non-empty `redact` value (such as the caller's API key) is masked in
- * case a message echoes it.
+ * case a message echoes it, also without its outer whitespace, which fetch
+ * strips from header values.
  */
 export function describeFetchError(
     error: unknown,
@@ -53,7 +54,7 @@ export function describeFetchError(
     }
 
     let description = parts.join(" <- ");
-    for (const secret of redact) {
+    for (const secret of redact.flatMap((value) => [value, value?.trim()])) {
         if (secret) {
             description = description.replaceAll(secret, "[redacted]");
         }

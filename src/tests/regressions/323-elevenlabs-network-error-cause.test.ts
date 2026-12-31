@@ -75,9 +75,9 @@ afterEach(() => {
     vi.restoreAllMocks();
 });
 
-async function transcribeExpectingFailure(): Promise<unknown> {
+async function transcribeExpectingFailure(apiKey = API_KEY): Promise<unknown> {
     const pending = elevenLabsTranscribe({
-        apiKey: API_KEY,
+        apiKey,
         model: "scribe_v2",
         file: audioFile(),
         diarize: true,
@@ -202,6 +202,27 @@ describe("ElevenLabs network failure keeps the underlying cause (#323)", () => {
         expect(logs).not.toContain(AUDIO_MARKER);
         expect((thrown as Error).message).not.toContain(API_KEY);
         expect(inspect(thrown, { depth: null })).not.toContain(API_KEY);
+    });
+
+    it("masks a key that the runtime trimmed before quoting it", async () => {
+        vi.stubGlobal(
+            "fetch",
+            vi.fn(async (_url: string, init: RequestInit) => {
+                new Headers(init.headers);
+                return new Response();
+            }),
+        );
+
+        const thrown = await transcribeExpectingFailure("KEY-START\nKEY-END\n");
+
+        const everything = [
+            loggedText(warn),
+            loggedText(error),
+            inspect(thrown, { depth: null }),
+        ].join("\n");
+        expect(everything).toContain("[redacted]");
+        expect(everything).not.toContain("KEY-START");
+        expect(everything).not.toContain("KEY-END");
     });
 });
 
