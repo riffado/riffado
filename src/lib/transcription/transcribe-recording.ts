@@ -9,11 +9,21 @@ import {
     userSettings,
 } from "@/db/schema";
 import { generateTitleFromTranscription } from "@/lib/ai/generate-title";
-import { findPreset, getTranscriptionStyle } from "@/lib/ai/provider-presets";
+import { requireBaseURL } from "@/lib/ai/openai-address";
+import {
+    MODEL_UNAVAILABLE_TEXT,
+    toLoggableError,
+} from "@/lib/ai/provider-error";
+import {
+    findPreset,
+    getTranscriptionStyle,
+    withActualService,
+} from "@/lib/ai/provider-presets";
 import { decrypt } from "@/lib/encryption";
 import { decryptText, encryptText } from "@/lib/encryption/fields";
 import { isHostedLockedOut } from "@/lib/entitlements";
 import { env } from "@/lib/env";
+import { AppError, ErrorCode } from "@/lib/errors";
 import { transcribeViaMynah } from "@/lib/hosted/transcription/mynah";
 import { createPlaudClient } from "@/lib/plaud/client-factory";
 import {
@@ -41,6 +51,7 @@ import {
 } from "@/lib/transcription/elevenlabs-transcribe";
 import {
     classifyTranscribeError,
+    isTranscriptionModelUnavailable,
     type TranscribeFailureKind,
 } from "@/lib/transcription/failure-kind";
 import {
@@ -62,6 +73,8 @@ import { emitEvent } from "@/lib/webhooks/emit";
 export type TranscribeErrorCode =
     | "RECORDING_NOT_FOUND"
     | "NO_TRANSCRIPTION_PROVIDER"
+    | "AI_PROVIDER_ADDRESS_MISSING"
+    | "AI_MODEL_UNAVAILABLE"
     | "RECORDING_DELETED"
     | "HOSTED_LOCKED_OUT"
     | "MYNAH_BUDGET_EXHAUSTED"
@@ -351,6 +364,7 @@ async function transcribeRecordingInner(
             } else {
                 credentials = legacyDefaultCredentials;
             }
+            credentials = credentials && withActualService(credentials);
         }
 
         const runManagedTranscription = async () => {
@@ -473,7 +487,7 @@ async function transcribeRecordingInner(
                 } else {
                     const openai = createTranscriptionClient({
                         apiKey,
-                        baseURL: credentials.baseUrl || undefined,
+                        baseURL: requireBaseURL(credentials),
                         timeoutMs: env.WHISPER_REQUEST_TIMEOUT_MS,
                     });
 
@@ -708,7 +722,7 @@ async function transcribeRecordingInner(
                 } catch (error) {
                     console.error(
                         `Auto-summarize failed for recording ${recordingId}:`,
-                        error,
+                        toLoggableError(error),
                     );
                     await emitEvent("summary.failed", userId, recordingId, {
                         error:
@@ -746,6 +760,17 @@ async function transcribeRecordingInner(
         }
         console.error("Error transcribing recording:", error);
         const failure = classifyTranscribeError(error);
+        const problem = usedManaged ? null : providerSetupProblem(error);
+        if (problem) {
+            await emitEvent("transcription.failed", userId, recordingId, {
+                error: problem.error,
+            });
+            return {
+                success: false,
+                ...problem,
+                providerStatus: failure.status,
+            };
+        }
         if (error instanceof ElevenLabsFileTooLargeError) {
             await emitEvent("transcription.failed", userId, recordingId, {
                 error: error.message,
@@ -775,6 +800,28 @@ async function transcribeRecordingInner(
             managedProvider: usedManaged,
         };
     }
+}
+
+/** A failure the user fixes on the provider in Settings, with its message. */
+function providerSetupProblem(
+    error: unknown,
+): Required<Pick<TranscribeResult, "error" | "errorCode">> | null {
+    if (
+        error instanceof AppError &&
+        error.code === ErrorCode.AI_PROVIDER_ADDRESS_MISSING
+    ) {
+        return {
+            error: error.message,
+            errorCode: "AI_PROVIDER_ADDRESS_MISSING",
+        };
+    }
+    if (isTranscriptionModelUnavailable(error)) {
+        return {
+            error: MODEL_UNAVAILABLE_TEXT,
+            errorCode: "AI_MODEL_UNAVAILABLE",
+        };
+    }
+    return null;
 }
 
 function isMynahBudgetExhausted(error: unknown): boolean {

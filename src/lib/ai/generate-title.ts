@@ -1,16 +1,22 @@
 import { eq } from "drizzle-orm";
-import { OpenAI } from "openai";
+import { APIError } from "openai";
 import { db } from "@/db";
 import { apiCredentials, userSettings } from "@/db/schema";
-import { supportsEnhancement } from "@/lib/ai/provider-presets";
+import {
+    supportsEnhancement,
+    withActualService,
+} from "@/lib/ai/provider-presets";
 import { decrypt } from "@/lib/encryption";
 import { decryptJsonField } from "@/lib/encryption/fields";
+import { createChatClient } from "./chat-client";
 import { buildChatCompletionParams } from "./chat-completion-params";
+import { resolveChat } from "./chat-model";
 import {
     getDefaultPromptConfig,
     getPromptById,
     type PromptConfiguration,
 } from "./prompt-presets";
+import { logProviderError } from "./provider-error";
 import { getAiOutputLanguageDirective } from "./summary-presets";
 
 export async function generateTitleFromTranscription(
@@ -62,11 +68,12 @@ export async function generateTitleFromTranscription(
         // Prefer the enhancement-default provider, fall back to any
         // configured one. Transcription-only providers are skipped in both
         // picks: a stored enhancement default can predate that restriction.
-        const userCredentials = await db
+        const credentialRows = await db
             .select()
             .from(apiCredentials)
             .where(eq(apiCredentials.userId, userId))
             .orderBy(apiCredentials.createdAt);
+        const userCredentials = credentialRows.map(withActualService);
 
         const credentials =
             userCredentials.find(
@@ -84,21 +91,10 @@ export async function generateTitleFromTranscription(
         // Decrypt API key
         const apiKey = decrypt(credentials.apiKey);
 
-        // Create OpenAI client
-        const openai = new OpenAI({
-            apiKey,
-            baseURL: credentials.baseUrl || undefined,
-        });
+        const openai = createChatClient(credentials, apiKey);
 
-        // Use a lightweight model for title generation
-        // Prefer chat models (gpt-4o-mini, gpt-3.5-turbo) over Whisper models
-        // Fallback to default model if no specific model is set
-        let model = credentials.defaultModel || "gpt-4o-mini";
-
-        // If the model is a Whisper model (for transcription), use a chat model instead
-        if (model.includes("whisper") || model.includes("whisper-")) {
-            model = "gpt-4o-mini";
-        }
+        const chat = resolveChat(credentials);
+        const { model } = chat;
 
         // Truncate transcription if too long (to save tokens)
         const maxTranscriptionLength = 2000;
@@ -128,23 +124,31 @@ export async function generateTitleFromTranscription(
             ? `${baseSystem} ${languageDirective}`
             : baseSystem;
 
-        const response = await openai.chat.completions.create(
-            buildChatCompletionParams({
-                model,
-                messages: [
-                    {
-                        role: "system",
-                        content: systemContent,
-                    },
-                    {
-                        role: "user",
-                        content: prompt,
-                    },
-                ],
-                temperature: 0.7,
-                maxTokens: 50, // Titles should be short
-            }),
-        );
+        const response = await openai.chat.completions
+            .create(
+                buildChatCompletionParams({
+                    ...chat,
+                    messages: [
+                        {
+                            role: "system",
+                            content: systemContent,
+                        },
+                        {
+                            role: "user",
+                            content: prompt,
+                        },
+                    ],
+                    temperature: 0.7,
+                    maxTokens: 50, // Titles should be short
+                }),
+            )
+            .catch((error: unknown) => {
+                logProviderError(
+                    { request: "title", provider: credentials.provider, model },
+                    error,
+                );
+                throw error;
+            });
 
         const title = response.choices[0]?.message?.content?.trim() || null;
 
@@ -165,7 +169,9 @@ export async function generateTitleFromTranscription(
 
         return cleanedTitle || null;
     } catch (error) {
-        console.error("Error generating title:", error);
+        if (!(error instanceof APIError)) {
+            console.error("Error generating title:", error);
+        }
         return null;
     }
 }

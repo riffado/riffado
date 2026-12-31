@@ -41,11 +41,16 @@ for additional providers.
 | Groq        | `https://api.groq.com/openai/v1`             | Free Whisper API, very fast                                      |
 | OpenRouter  | `https://openrouter.ai/api/v1`               | Chat-style transcription; many summarization models in one key   |
 | Together AI | `https://api.together.xyz/v1`                | Cost-effective, broad model selection                            |
+| Google Gemini | *(blank, defaults to Google's API)*        | Transcription, summaries and titles with Gemini models           |
 | Azure       | `https://<resource>.openai.azure.com/...`    | Enterprise compliance, deployment-scoped URLs                    |
 | ElevenLabs  | `https://api.elevenlabs.io/v1`               | Scribe transcription; speaker labels; auto language detection    |
 | LM Studio   | `http://localhost:1234/v1`                   | Local, 100% offline                                              |
 | Ollama      | `http://localhost:11434/v1`                  | Local, easy model management                                     |
 | Custom      | *(freeform)*                                 | Anything else OpenAI-compatible                                  |
+
+Only OpenAI, Google Gemini and ElevenLabs may have a blank address. Any
+other provider needs one: Riffado sends nothing until it's saved, and says
+so when you transcribe or summarize.
 
 LM Studio and Ollama presets default to `http://localhost`. From inside
 a Docker container, `localhost` is the container itself, not the host
@@ -65,7 +70,7 @@ new releases that ship before our next version bump.
 
 Summarization is more forgiving — any chat model that follows the
 OpenAI `chat/completions` shape works. Pick something fast and cheap
-(e.g. `gpt-4o-mini`, `llama-3.1-70b-versatile`) unless you have a
+(e.g. `gpt-6-luna` on OpenAI) unless you have a
 specific reason to use a larger model.
 
 ## Speaker labels
@@ -154,20 +159,29 @@ recordings or an upgrade to a premium model can add up. Two safeguards:
   loop there.
 - **Pick the cheap model.** The endpoint reuses the user's enhancement
   provider (or falls back to the transcription provider). If the
-  configured default model id contains `whisper` (i.e. the user only
-  set up a transcription provider), the summary call substitutes a
+  configured default model only transcribes (its id contains `whisper`,
+  `transcribe` or `parakeet`) or is empty, the summary call substitutes a
   cheap provider-appropriate chat model so the request doesn't 404
   against the audio endpoint:
 
   | Provider base URL contains | Fallback chat model                            |
   | -------------------------- | ---------------------------------------------- |
-  | `groq`                     | `llama-3.1-8b-instant`                         |
-  | `together`                 | `meta-llama/Meta-Llama-3.1-8B-Instruct-Turbo`  |
-  | `openrouter`               | `openai/gpt-4o-mini`                           |
-  | anything else              | `gpt-4o-mini`                                  |
+  | `groq`                     | `openai/gpt-oss-20b`                           |
+  | `together`                 | `Qwen/Qwen3.5-9B`                              |
+  | `openrouter`               | `openai/gpt-6-luna`                            |
+  | Google Gemini's own address | `gemini-3.5-flash-lite`                       |
+  | LM Studio, Ollama, or a private address | `gpt-4o-mini`                     |
+  | anything else              | `gpt-6-luna`                                   |
 
   Override the default model in Settings → AI providers if you want a
   different tradeoff.
+
+  A private address is a private IP, a one-word host such as `litellm`, or
+  a name ending in `.local`, `.internal`, `.lan` or `.home.arpa`. Riffado
+  can't tell a local model server from a proxy there, so it sends the same
+  request as before. If yours is a proxy to OpenAI and you haven't saved a
+  model, save one before January 14, 2027, when OpenAI retires
+  `gpt-4o-mini`.
 
 ### Stale summaries on re-transcribe
 

@@ -9,6 +9,7 @@ import {
     transcriptions,
     userSettings,
 } from "@/db/schema";
+import { listUserProviders } from "@/lib/ai/list-providers";
 import { requireAuth } from "@/lib/auth-server";
 import { decryptText } from "@/lib/encryption/fields";
 import { env } from "@/lib/env";
@@ -27,6 +28,7 @@ export default async function DashboardPage() {
         [settingsRow],
         [connectionRow],
         deviceRows,
+        aiProviders,
     ] = await Promise.all([
         db
             .select({
@@ -96,6 +98,7 @@ export default async function DashboardPage() {
             .from(plaudDevices)
             .where(eq(plaudDevices.userId, session.user.id))
             .orderBy(asc(plaudDevices.createdAt)),
+        listUserProviders(session.user.id),
     ]);
     const summaryIds = new Set(userSummaryRows.map((r) => r.recordingId));
     // A recording can have a transcript per source; the library shows one.
@@ -158,6 +161,7 @@ export default async function DashboardPage() {
             plaudLastSyncAt={connectionRow?.lastSync?.toISOString() ?? null}
             hasPlaudConnection={connectionRow !== undefined}
             isHosted={env.IS_HOSTED}
+            aiProviders={aiProviders}
         />
     );
 }

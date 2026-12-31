@@ -64,7 +64,7 @@ vi.mock("openai", () => {
             chat: { completions: { create: vi.fn() } },
         };
     });
-    return { OpenAI: MockOpenAI };
+    return { OpenAI: MockOpenAI, APIError: class extends Error {} };
 });
 
 vi.mock("@/lib/transcription/elevenlabs-transcribe", async (importOriginal) => {

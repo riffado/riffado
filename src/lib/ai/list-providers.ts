@@ -1,6 +1,7 @@
 import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { apiCredentials, userSettings } from "@/db/schema";
+import { withActualService } from "@/lib/ai/provider-presets";
 import { selectTranscriptionProvider } from "@/lib/transcription/effective-provider";
 import {
     getManagedTranscriptionProvider,
@@ -73,7 +74,7 @@ export async function listUserProviders(
 
     const credentials: ProviderListItem[] = rows.map(
         ({ legacyDefault: _legacyDefault, ...row }) => ({
-            ...row,
+            ...withActualService(row),
             isDefaultTranscription: row.id === effectiveId,
         }),
     );

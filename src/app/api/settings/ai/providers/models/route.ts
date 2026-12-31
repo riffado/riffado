@@ -72,15 +72,10 @@ export const POST = apiHandler(async (request: Request) => {
         });
     }
 
-    const preset = findPreset(provider);
-    const effectiveBaseUrl =
-        baseUrl || preset?.baseUrl || "https://api.openai.com/v1";
+    const modelsBaseUrl = baseUrl || findPreset(provider)?.baseUrl;
 
-    if (provider === "OpenRouter") {
-        const models = await fetchOpenRouterAudioModels(
-            effectiveBaseUrl,
-            apiKey,
-        );
+    if (provider === "OpenRouter" && modelsBaseUrl) {
+        const models = await fetchOpenRouterAudioModels(modelsBaseUrl, apiKey);
         return NextResponse.json({ models });
     }
 

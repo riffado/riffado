@@ -179,7 +179,7 @@ const SEEDS: DemoRecordingSeed[] = [
                 "Capture the security-questionnaire-turnaround claim for the sales deck.",
             ],
             provider: "openai",
-            model: "gpt-4o-mini",
+            model: "gpt-6-luna",
         },
     },
     {

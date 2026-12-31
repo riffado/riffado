@@ -1,5 +1,10 @@
 import { NextResponse } from "next/server";
 import { APIError as OpenAIAPIError } from "openai";
+import {
+    isModelUnavailableError,
+    MODEL_UNAVAILABLE_TEXT,
+    toLoggableError,
+} from "@/lib/ai/provider-error";
 import { captureServerException } from "@/lib/posthog-server";
 
 export enum ErrorCode {
@@ -39,7 +44,9 @@ export enum ErrorCode {
     MYNAH_BUDGET_EXHAUSTED = "MYNAH_BUDGET_EXHAUSTED",
 
     AI_PROVIDER_NOT_CONFIGURED = "AI_PROVIDER_NOT_CONFIGURED",
+    AI_PROVIDER_ADDRESS_MISSING = "AI_PROVIDER_ADDRESS_MISSING",
     AI_PROVIDER_API_ERROR = "AI_PROVIDER_API_ERROR",
+    AI_MODEL_UNAVAILABLE = "AI_MODEL_UNAVAILABLE",
     AI_RATE_LIMITED = "AI_RATE_LIMITED",
     AI_CONTEXT_LENGTH_EXCEEDED = "AI_CONTEXT_LENGTH_EXCEEDED",
 
@@ -96,8 +103,9 @@ export function errorResponse(error: AppError | Error | unknown): NextResponse {
     const app = mapErrorToAppError(error);
     if (app.statusCode >= 500) {
         const errorId = attachErrorId(app);
-        console.error(`[api] [${errorId}]`, app.code, error);
-        captureServerException(error, {
+        const loggable = toLoggableError(error);
+        console.error(`[api] [${errorId}]`, app.code, loggable);
+        captureServerException(loggable, {
             source: "api",
             errorId,
             code: app.code,
@@ -123,12 +131,13 @@ export function apiHandler<Ctx = unknown>(
             if (app.statusCode >= 500) {
                 const errorId = attachErrorId(app);
                 const pathname = safePathname(request);
+                const loggable = toLoggableError(error);
                 console.error(
                     `[api] [${errorId}] ${request.method} ${pathname}`,
                     app.code,
-                    error,
+                    loggable,
                 );
-                captureServerException(error, {
+                captureServerException(loggable, {
                     source: "api",
                     errorId,
                     code: app.code,
@@ -220,6 +229,13 @@ export function mapErrorToAppError(error: unknown): AppError {
                 ErrorCode.UPSTREAM_BAD_RESPONSE,
                 "The AI provider is temporarily unavailable. Please try again later.",
                 502,
+            );
+        }
+        if (isModelUnavailableError(error)) {
+            return new AppError(
+                ErrorCode.AI_MODEL_UNAVAILABLE,
+                MODEL_UNAVAILABLE_TEXT,
+                400,
             );
         }
         // Other 4xx: a generic provider rejection. Never echo the raw

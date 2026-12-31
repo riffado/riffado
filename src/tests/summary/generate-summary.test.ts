@@ -106,6 +106,31 @@ beforeEach(() => {
     });
 });
 
+it("generates a summary using GPT-6.2 Sol with compatible request options", async () => {
+    mockLookups([
+        {
+            id: "creds-oai",
+            provider: "OpenAI",
+            apiKey: "enc-1",
+            baseUrl: null,
+            defaultModel: "gpt-6.2-sol",
+            isDefaultEnhancement: true,
+            createdAt: new Date("2026-01-01"),
+        },
+    ]);
+
+    const result = await generateSummaryForRecording(userId, recordingId);
+
+    expect(result.model).toBe("gpt-6.2-sol");
+    expect(result.summary).toBe("A summary");
+    expect(chatCompletionsCreate).toHaveBeenCalledExactlyOnceWith({
+        model: "gpt-6.2-sol",
+        messages: expect.any(Array),
+        reasoning_effort: "low",
+        max_completion_tokens: 6096,
+    });
+});
+
 describe("generateSummaryForRecording -- replies that aren't a completion", () => {
     it("explains a web page returned instead of a summary", async () => {
         mockLookups([
