@@ -8,7 +8,12 @@ import {
 } from "@/db/schema";
 import { createChatClient } from "@/lib/ai/chat-client";
 import { buildChatCompletionParams } from "@/lib/ai/chat-completion-params";
-import { supportsEnhancement } from "@/lib/ai/provider-presets";
+import { resolveChat } from "@/lib/ai/chat-model";
+import { logProviderError } from "@/lib/ai/provider-error";
+import {
+    supportsEnhancement,
+    withActualService,
+} from "@/lib/ai/provider-presets";
 import {
     getAiOutputLanguageDirective,
     getDefaultSummaryPromptConfig,
@@ -20,6 +25,7 @@ import { decryptJsonField, decryptText } from "@/lib/encryption/fields";
 import { AppError, ErrorCode } from "@/lib/errors";
 import { captureServerEvent } from "@/lib/posthog-server";
 import { upsertEnhancement } from "@/lib/transcription/persist";
+import { resolvePrimaryTranscript } from "@/lib/v1/serialize";
 
 export interface GenerateSummaryOptions {
     /**
@@ -91,10 +97,7 @@ export async function generateSummaryForRecording(
         );
     }
 
-    // NOTE: when both a Plaud-imported and the user's own transcript coexist,
-    // this currently summarizes whichever the DB returns first. Selecting the
-    // user's *active* transcript is handled in the Phase 5 UI work (#204).
-    const [transcription] = await db
+    const transcriptRows = await db
         .select()
         .from(transcriptions)
         .where(
@@ -102,8 +105,18 @@ export async function generateSummaryForRecording(
                 eq(transcriptions.recordingId, recordingId),
                 eq(transcriptions.userId, userId),
             ),
-        )
+        );
+
+    const [userSettingsRow] = await db
+        .select()
+        .from(userSettings)
+        .where(eq(userSettings.userId, userId))
         .limit(1);
+
+    const transcription = resolvePrimaryTranscript(
+        transcriptRows,
+        userSettingsRow?.preferredTranscriptSource ?? "plaud",
+    );
 
     if (!transcription) {
         throw new AppError(
@@ -112,12 +125,6 @@ export async function generateSummaryForRecording(
             400,
         );
     }
-
-    const [userSettingsRow] = await db
-        .select()
-        .from(userSettings)
-        .where(eq(userSettings.userId, userId))
-        .limit(1);
 
     let promptConfig: SummaryPromptConfiguration =
         getDefaultSummaryPromptConfig();
@@ -167,11 +174,12 @@ export async function generateSummaryForRecording(
     // back to any configured one. Transcription-only providers are skipped
     // in both picks: a stored enhancement default can predate that
     // restriction.
-    const userCredentials = await db
+    const credentialRows = await db
         .select()
         .from(apiCredentials)
         .where(eq(apiCredentials.userId, userId))
         .orderBy(apiCredentials.createdAt);
+    const userCredentials = credentialRows.map(withActualService);
 
     const credentials =
         userCredentials.find(
@@ -189,28 +197,10 @@ export async function generateSummaryForRecording(
 
     const apiKey = decrypt(credentials.apiKey);
 
-    const openai = createChatClient({
-        apiKey,
-        baseURL: credentials.baseUrl || undefined,
-    });
+    const openai = createChatClient(credentials, apiKey);
 
-    // The configured "default model" on apiCredentials can be a Whisper
-    // (transcription-only) id when the user only set up a transcription
-    // provider. Pick a sane lightweight chat model per provider in that
-    // case so summarization still works.
-    let model = credentials.defaultModel || "gpt-4o-mini";
-    if (model.includes("whisper")) {
-        const baseUrl = credentials.baseUrl || "";
-        if (baseUrl.includes("groq")) {
-            model = "llama-3.1-8b-instant";
-        } else if (baseUrl.includes("together")) {
-            model = "meta-llama/Meta-Llama-3.1-8B-Instruct-Turbo";
-        } else if (baseUrl.includes("openrouter")) {
-            model = "openai/gpt-4o-mini";
-        } else {
-            model = "gpt-4o-mini";
-        }
-    }
+    const chat = resolveChat(credentials);
+    const { model } = chat;
 
     // Decrypt the transcript before sending it to the LLM. Plaintext is
     // the LLM's input contract; ciphertext lives only in the DB.
@@ -242,17 +232,33 @@ export async function generateSummaryForRecording(
         ? `${baseSystem} ${languageDirective}`
         : baseSystem;
 
-    const response = await openai.chat.completions.create(
-        buildChatCompletionParams({
-            model,
-            messages: [
-                { role: "system", content: systemContent },
-                { role: "user", content: prompt },
-            ],
-            temperature: 0.5,
-            maxTokens: 2000,
-        }),
-    );
+    const response = await openai.chat.completions
+        .create(
+            buildChatCompletionParams({
+                ...chat,
+                messages: [
+                    { role: "system", content: systemContent },
+                    { role: "user", content: prompt },
+                ],
+                temperature: 0.5,
+                maxTokens: 2000,
+            }),
+        )
+        .catch((error: unknown) => {
+            logProviderError(
+                { request: "summary", provider: credentials.provider, model },
+                error,
+            );
+            throw error;
+        });
+
+    if (!Array.isArray(response?.choices)) {
+        throw new AppError(
+            ErrorCode.UPSTREAM_BAD_RESPONSE,
+            "The AI provider didn't return a summary. Check its address and model in Settings.",
+            502,
+        );
+    }
 
     const rawContent = response.choices[0]?.message?.content?.trim() || "";
 

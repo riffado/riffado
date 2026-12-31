@@ -19,6 +19,8 @@ import {
     useUploadQueue,
 } from "@/hooks/use-upload-queue";
 
+import { toast } from "@/lib/toast";
+
 function upload(overrides: Partial<PendingUpload>): PendingUpload {
     return {
         id: "pending:1",
@@ -136,5 +138,49 @@ describe("useUploadQueue", () => {
 
         expect(result.current.pendingUploads).toHaveLength(0);
         expect(onUploadComplete).not.toHaveBeenCalled();
+    });
+
+    it("says a file is too large without sending it", async () => {
+        const fetchMock = vi.fn();
+        vi.stubGlobal("fetch", fetchMock);
+        const { result } = renderHook(() =>
+            useUploadQueue({ onUploadComplete: vi.fn() }),
+        );
+        const file = new File(["x"], "memo.wav");
+        Object.defineProperty(file, "size", { value: 500 * 1024 * 1024 + 1 });
+
+        await act(async () => {
+            await result.current.uploadFile(file);
+        });
+
+        expect(fetchMock).not.toHaveBeenCalled();
+        expect(result.current.pendingUploads).toHaveLength(0);
+        expect(toast.error).toHaveBeenLastCalledWith(
+            "This file is too large. You can upload files up to 500 MB.",
+        );
+    });
+
+    it("explains a size rejection from a reverse proxy, which has no JSON body", async () => {
+        vi.stubGlobal(
+            "fetch",
+            vi.fn(
+                async () =>
+                    new Response("<html>413</html>", {
+                        status: 413,
+                        statusText: "Request Entity Too Large",
+                    }),
+            ),
+        );
+        const { result } = renderHook(() =>
+            useUploadQueue({ onUploadComplete: vi.fn() }),
+        );
+
+        await act(async () => {
+            await result.current.uploadFile(new File(["x"], "memo.wav"));
+        });
+
+        expect(toast.error).toHaveBeenLastCalledWith(
+            "This file is larger than your server accepts.",
+        );
     });
 });

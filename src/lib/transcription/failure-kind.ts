@@ -1,6 +1,9 @@
+import { APIError } from "openai";
+import { isModelUnavailableError } from "@/lib/ai/provider-error";
 import { ChatTranscribeFormatError } from "@/lib/transcription/chat-transcribe";
 import { ElevenLabsFileTooLargeError } from "@/lib/transcription/elevenlabs-transcribe";
 import {
+    GeminiModelNotFoundError,
     GeminiTranscribeFormatError,
     GeminiTranscribeSizeError,
 } from "@/lib/transcription/gemini-transcribe";
@@ -31,13 +34,22 @@ function providerStatus(error: unknown): number | undefined {
     return status >= 400 && status <= 599 ? status : undefined;
 }
 
+/** Whether the provider refused because it doesn't offer the model. */
+export function isTranscriptionModelUnavailable(error: unknown): boolean {
+    return (
+        error instanceof GeminiModelNotFoundError ||
+        (error instanceof APIError && isModelUnavailableError(error))
+    );
+}
+
 /**
  * Classify a provider-call error. Request-shape rejections (400, 413,
  * 415, 422) and local size/format checks are permanent; network errors,
  * timeouts, 408, 429, 5xx and anything unrecognised are transient.
- * Credential rejections (401, 403) are left unclassified, like the other
- * account-level failures: the user fixes them in settings, and auto
- * retries must resume on their own once they do.
+ * Credential rejections (401, 403) and models the provider doesn't offer
+ * are left unclassified, like the other account-level failures: the user
+ * fixes them in settings, and auto retries must resume on their own once
+ * they do.
  */
 export function classifyTranscribeError(
     error: unknown,
@@ -51,7 +63,10 @@ export function classifyTranscribeError(
         return { kind: "permanent" };
     }
     const status = providerStatus(error);
-    if (status !== undefined && ACCOUNT_STATUSES.has(status)) {
+    if (
+        (status !== undefined && ACCOUNT_STATUSES.has(status)) ||
+        isTranscriptionModelUnavailable(error)
+    ) {
         return { status };
     }
     if (status !== undefined && PERMANENT_STATUSES.has(status)) {

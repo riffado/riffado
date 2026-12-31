@@ -5,7 +5,11 @@ import { useState } from "react";
 import { useConfirm } from "@/components/confirm-dialog";
 import { AddProviderDialog } from "@/components/settings/add-provider-dialog";
 import { EditProviderDialog } from "@/components/settings/edit-provider-dialog";
-import { OptionCard, OptionCardGroup } from "@/components/settings/option-card";
+import {
+    OptionCard,
+    OptionCardGroup,
+    OptionCardPanel,
+} from "@/components/settings/option-card";
 import {
     credentialsInOrder,
     fetchProviders,
@@ -13,9 +17,12 @@ import {
     providerSummaryLine,
     saveDefaultSummaries,
 } from "@/components/settings/provider-actions";
+import { providerRemovalCopy } from "@/components/settings/provider-form";
 import { SettingsGroup } from "@/components/settings/section-header";
 import { SettingsCard } from "@/components/settings/settings-card";
 import { Button } from "@/components/ui/button";
+import { StatusDot } from "@/components/ui/status-dot";
+import { useModelRetirement } from "@/hooks/use-model-retirement";
 import { supportsEnhancement } from "@/lib/ai/provider-presets";
 import { toast } from "@/lib/toast";
 
@@ -120,19 +127,18 @@ export function ProvidersSection({
         })();
     };
 
-    const handleDelete = (id: string) => {
+    const handleDelete = (provider: Provider) => {
         void confirm({
-            title: "Delete this provider?",
-            description:
-                "Its API key will be removed from this account. Recordings transcribed or summarized through it keep their data, but you'll need to re-add the provider to use it again.",
+            title: `Delete ${provider.provider}?`,
+            description: `Its saved key is removed from Riffado. ${providerRemovalCopy(provider, providers ?? [])}`,
             confirmLabel: "Delete",
             pendingLabel: "Deleting…",
             destructive: true,
             onConfirm: async () => {
-                setDeletingId(id);
+                setDeletingId(provider.id);
                 try {
                     const response = await fetch(
-                        `/api/settings/ai/providers/${id}`,
+                        `/api/settings/ai/providers/${provider.id}`,
                         { method: "DELETE" },
                     );
                     if (!response.ok) {
@@ -152,6 +158,7 @@ export function ProvidersSection({
 
     const credentials = providers ? credentialsInOrder(providers) : [];
     const selectedId = providers ? summariesProviderId(providers) : undefined;
+    const retiring = useModelRetirement(providers ?? []);
 
     return (
         <>
@@ -245,7 +252,7 @@ export function ProvidersSection({
                                                 variant="ghost"
                                                 size="icon-compact"
                                                 onClick={() =>
-                                                    handleDelete(provider.id)
+                                                    handleDelete(provider)
                                                 }
                                                 disabled={
                                                     deletingId === provider.id
@@ -256,7 +263,42 @@ export function ProvidersSection({
                                             </Button>
                                         </>
                                     }
-                                />
+                                >
+                                    {retiring?.provider.id === provider.id && (
+                                        <OptionCardPanel>
+                                            <span className="flex w-2 shrink-0 self-start pt-1.5">
+                                                <StatusDot
+                                                    tone={
+                                                        retiring.notice
+                                                            .stage === "ended"
+                                                            ? "attention"
+                                                            : "working"
+                                                    }
+                                                />
+                                            </span>
+                                            <div className="flex min-w-0 flex-col gap-2.5">
+                                                <div className="flex flex-col gap-0.75">
+                                                    <p className="font-semibold">
+                                                        {retiring.notice.title}
+                                                    </p>
+                                                    <p className="text-small text-subtle">
+                                                        {retiring.notice.body}
+                                                    </p>
+                                                </div>
+                                                <Button
+                                                    variant="ink"
+                                                    size="compact"
+                                                    className="w-fit"
+                                                    onClick={() =>
+                                                        handleEdit(provider)
+                                                    }
+                                                >
+                                                    Choose a model
+                                                </Button>
+                                            </div>
+                                        </OptionCardPanel>
+                                    )}
+                                </OptionCard>
                             );
                         })}
                     </OptionCardGroup>

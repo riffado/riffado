@@ -73,6 +73,9 @@ export class GeminiTranscribeSizeError extends Error {
     }
 }
 
+/** A 404 from Google: the model is the only thing the request names. */
+export class GeminiModelNotFoundError extends GoogleGenerativeAIFetchError {}
+
 function responseText(response: GenerateContentResponse): string {
     const candidate = response.candidates?.[0];
     if (!candidate) {
@@ -199,7 +202,11 @@ export async function geminiTranscribe({
         const errorDetails = parsed?.success
             ? parsed.data.error.details
             : undefined;
-        throw new GoogleGenerativeAIFetchError(
+        const ErrorClass =
+            response.status === 404
+                ? GeminiModelNotFoundError
+                : GoogleGenerativeAIFetchError;
+        throw new ErrorClass(
             `Google Gemini transcription failed (${response.status})${message ? `: ${message}` : "."}`,
             response.status,
             response.statusText,

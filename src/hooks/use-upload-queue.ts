@@ -3,6 +3,10 @@
 import { useCallback, useRef, useState } from "react";
 import type { PendingUpload } from "@/components/dashboard/recording-list";
 import { displayTitle } from "@/components/recording/format";
+import {
+    MAX_UPLOAD_BYTES,
+    UPLOAD_TOO_LARGE_MESSAGE,
+} from "@/lib/recordings/upload-limit";
 import { toast } from "@/lib/toast";
 
 interface Options {
@@ -75,6 +79,10 @@ export function useUploadQueue({
 
     const uploadFile = useCallback(
         async (file: File) => {
+            if (file.size > MAX_UPLOAD_BYTES) {
+                toast.error(UPLOAD_TOO_LARGE_MESSAGE);
+                return;
+            }
             // Optimistic placeholder in the list. Uses a `pending:`
             // prefixed id namespace so the row can't collide with a
             // server-issued recording id.
@@ -114,8 +122,13 @@ export function useUploadQueue({
                     handedOff = true;
                     onUploadComplete(uploaded);
                 } else {
-                    const error = await response.json();
-                    toast.error(error.error || "Upload failed");
+                    const error = await response.json().catch(() => null);
+                    toast.error(
+                        error?.error ||
+                            (response.status === 413
+                                ? "This file is larger than your server accepts."
+                                : "Upload failed"),
+                    );
                 }
             } catch {
                 toast.error("Failed to upload recording");

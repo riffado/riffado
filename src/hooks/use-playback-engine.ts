@@ -59,8 +59,11 @@ function downloadAudio(recordingId: string): void {
 
 interface Options {
     recording: Recording;
-    /** Called when audio finishes playing AND autoPlayNext is on. */
-    onEnded?: () => void;
+    /**
+     * Called when audio finishes playing AND autoPlayNext is on. Returns
+     * whether it opened another recording, which then starts playing.
+     */
+    onEnded?: () => boolean;
     initialPlaybackSpeed?: number;
     initialVolume?: number;
     initialAutoPlayNext?: boolean;
@@ -103,6 +106,7 @@ export function usePlaybackEngine({
     // The user asked for playback and hasn't paused since. A source
     // reload resumes only while this holds; a failure clears it.
     const wantsPlayRef = useRef(false);
+    const playNextRef = useRef(false);
     const playbackSpeedRef = useRef(playbackSpeed);
     const playRef = useRef<() => void>(() => {});
 
@@ -184,7 +188,9 @@ export function usePlaybackEngine({
             audioRef.current.currentTime = 0;
             audioRef.current.src = playbackSource(recording.id);
             audioRef.current.load();
+            if (playNextRef.current) playRef.current();
         }
+        playNextRef.current = false;
     }, [recording.id]);
 
     useEffect(() => {
@@ -229,7 +235,7 @@ export function usePlaybackEngine({
             wantsPlayRef.current = false;
             setIsPlaying(false);
             if (autoPlayNext && onEnded) {
-                onEnded();
+                playNextRef.current = onEnded();
             }
         };
         const handlePlay = () => setIsPlaying(true);

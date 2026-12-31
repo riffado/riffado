@@ -129,9 +129,11 @@ const credential = {
 function mockLimit(rows: unknown[]) {
     (db.select as Mock).mockReturnValueOnce({
         from: vi.fn().mockReturnValue({
-            where: vi.fn().mockReturnValue({
-                limit: vi.fn().mockResolvedValue(rows),
-            }),
+            where: vi.fn().mockReturnValue(
+                Object.assign(Promise.resolve(rows), {
+                    limit: vi.fn().mockResolvedValue(rows),
+                }),
+            ),
         }),
     });
 }
@@ -146,16 +148,16 @@ function mockCredentials(rows: unknown[]) {
     });
 }
 
-function mockSummaryLookups() {
+function mockSummaryLookups(saved: Record<string, unknown> = {}) {
     mockLimit([{ id: "rec-1", userId: "user-1" }]);
     mockLimit([{ text: "raw transcript" }]);
     mockLimit([]);
-    mockCredentials([credential]);
+    mockCredentials([{ ...credential, ...saved }]);
 }
 
-function mockTitleLookups() {
+function mockTitleLookups(saved: Record<string, unknown> = {}) {
     mockLimit([]);
-    mockCredentials([credential]);
+    mockCredentials([{ ...credential, ...saved }]);
 }
 
 beforeEach(() => {
@@ -243,7 +245,32 @@ describe("summary and title requests", () => {
         expect(calls[0]?.[1].signal).toBeInstanceOf(AbortSignal);
     });
 
+    it.each([
+        ["Google Gemini", null, "gemini-3.8-flash"],
+        ["Ollama", "http://localhost:11434/v1", null],
+        ["Groq", "https://api.groq.com/openai/v1", "whisper-large-v3"],
+    ])("sends %s summaries and titles the same way", async (provider, baseUrl, defaultModel) => {
+        const fetchMock = vi.fn(async (_input: unknown, _init?: RequestInit) =>
+            chatCompletion("Weekly planning"),
+        );
+        vi.stubGlobal("fetch", fetchMock);
+        const saved = { provider, baseUrl, defaultModel };
+
+        mockSummaryLookups(saved);
+        await generateSummaryForRecording("user-1", "rec-1");
+        mockTitleLookups(saved);
+        await generateTitleFromTranscription("user-1", "some transcript text");
+
+        const calls = chatCalls(fetchMock);
+        expect(calls).toHaveLength(2);
+        for (const [, init] of calls) {
+            expect(init).toMatchObject({ timeout: false });
+            expect(init.signal).toBeInstanceOf(AbortSignal);
+        }
+    });
+
     it("does not resend a summary after a provider error", async () => {
+        vi.spyOn(console, "error").mockImplementation(() => undefined);
         const fetchMock = vi
             .fn()
             .mockResolvedValue(new Response("overloaded", { status: 503 }));
@@ -283,10 +310,7 @@ describe("summary and title requests", () => {
             .mockResolvedValueOnce(chatCompletion("ok"));
         vi.stubGlobal("fetch", fetchMock);
 
-        const client = createChatClient({
-            apiKey: "test-key",
-            baseURL: "http://localhost:9876/v1",
-        });
+        const client = createChatClient(credential, "test-key");
         const response = await client.chat.completions.create({
             model: "gpt-4o-mini",
             messages: [{ role: "user", content: "hi" }],
@@ -305,10 +329,10 @@ describe("LLM_REQUEST_TIMEOUT_MS over HTTP", () => {
             request.resume();
             chatRequests += 1;
         });
-        const client = createChatClient({
-            apiKey: "test-key",
-            baseURL: `${url}/v1`,
-        });
+        const client = createChatClient(
+            { provider: "Custom", baseUrl: `${url}/v1` },
+            "test-key",
+        );
 
         await expect(
             client.chat.completions.create({
@@ -328,10 +352,10 @@ describe("LLM_REQUEST_TIMEOUT_MS over HTTP", () => {
             response.writeHead(200, { "content-type": "application/json" });
             response.write('{"choices":');
         });
-        const client = createChatClient({
-            apiKey: "test-key",
-            baseURL: `${url}/v1`,
-        });
+        const client = createChatClient(
+            { provider: "Custom", baseUrl: `${url}/v1` },
+            "test-key",
+        );
 
         await expect(
             client.chat.completions.create({
@@ -358,10 +382,10 @@ describe("LLM_REQUEST_TIMEOUT_MS over HTTP", () => {
                 }, 300),
             );
         });
-        const client = createChatClient({
-            apiKey: "test-key",
-            baseURL: `${url}/v1`,
-        });
+        const client = createChatClient(
+            { provider: "Custom", baseUrl: `${url}/v1` },
+            "test-key",
+        );
 
         try {
             const response = await client.chat.completions.create({

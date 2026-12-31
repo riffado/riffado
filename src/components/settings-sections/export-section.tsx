@@ -14,6 +14,7 @@ import {
 } from "@/components/ui/select";
 import { StatusDot } from "@/components/ui/status-dot";
 import { useSettings } from "@/hooks/use-settings";
+import { resolveExportFormat } from "@/lib/export/formats";
 import { toast } from "@/lib/toast";
 
 const exportFormatOptions = [
@@ -56,7 +57,8 @@ function formatBytes(bytes: number): string {
 export function ExportSection() {
     const { isLoadingSettings, isSavingSettings, setIsLoadingSettings } =
         useSettings();
-    const [defaultExportFormat, setDefaultExportFormat] = useState("json");
+    const [defaultExportFormat, setDefaultExportFormat] =
+        useState<string>("json");
     const [isExporting, setIsExporting] = useState(false);
     const [isStartingBackup, setIsStartingBackup] = useState(false);
     const [backupJob, setBackupJob] = useState<ExportJobStatus | null>(null);
@@ -67,7 +69,9 @@ export function ExportSection() {
                 const response = await fetch("/api/settings/user");
                 if (response.ok) {
                     const data = await response.json();
-                    setDefaultExportFormat(data.defaultExportFormat ?? "json");
+                    setDefaultExportFormat(
+                        resolveExportFormat(data.defaultExportFormat),
+                    );
                 }
             } catch (error) {
                 console.error("Failed to fetch settings:", error);

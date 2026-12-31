@@ -1,5 +1,7 @@
 /// <reference lib="webworker" />
 
+import "./report-load-failure";
+
 import { type PipelineType, pipeline } from "@xenova/transformers";
 
 type Pipe = Awaited<ReturnType<typeof pipeline>>;

@@ -17,6 +17,11 @@ const MODEL_MAP: Record<TranscriptionModel, string> = {
     "whisper-small": "Xenova/whisper-small",
 };
 
+const LOAD_FAILURE_MESSAGE =
+    "Couldn't start transcription in this browser. Reload the page and try again.";
+const CRASH_MESSAGE =
+    "Transcription stopped unexpectedly in this browser. Reload the page and try again.";
+
 const MAX_BROWSER_TRANSCRIPTION_BYTES = 150 * 1024 * 1024;
 
 function formatMiB(bytes: number): string {
@@ -40,22 +45,29 @@ export class BrowserTranscriber {
                     { type: "module" },
                 );
 
-                const onReady = (event: MessageEvent) => {
+                const fail = (detail: unknown) => {
+                    console.error(
+                        "Transcription worker failed to load",
+                        detail,
+                    );
+                    reject(new Error(LOAD_FAILURE_MESSAGE));
+                };
+                const onMessage = (event: MessageEvent) => {
                     if (event.data?.type === "ready") {
-                        worker.removeEventListener("message", onReady);
                         this.isReady = true;
                         resolve();
+                    } else if (event.data?.type === "load-failure") {
+                        fail(event.data.error);
+                    } else {
+                        return;
                     }
+                    worker.removeEventListener("message", onMessage);
+                    worker.removeEventListener("error", onError);
                 };
+                const onError = (event: ErrorEvent) => fail(event.message);
 
-                worker.addEventListener("message", onReady);
-                worker.addEventListener("error", (error) => {
-                    reject(
-                        new Error(
-                            `Worker initialization failed: ${error.message}`,
-                        ),
-                    );
-                });
+                worker.addEventListener("message", onMessage);
+                worker.addEventListener("error", onError);
 
                 this.worker = worker;
             } catch (error) {
@@ -106,6 +118,15 @@ export class BrowserTranscriber {
         }
 
         return new Promise((resolve, reject) => {
+            const stopListening = () => {
+                worker.removeEventListener("message", messageHandler);
+                worker.removeEventListener("error", crashHandler);
+            };
+            const crashHandler = (event: ErrorEvent) => {
+                stopListening();
+                console.error("Transcription worker crashed", event.message);
+                reject(new Error(CRASH_MESSAGE));
+            };
             const messageHandler = (event: MessageEvent) => {
                 const { type, text, detectedLanguage, error, status } =
                     event.data ?? {};
@@ -113,15 +134,16 @@ export class BrowserTranscriber {
                 if (type === "progress" && onProgress) {
                     onProgress(status);
                 } else if (type === "complete") {
-                    worker.removeEventListener("message", messageHandler);
+                    stopListening();
                     resolve({ text, detectedLanguage });
                 } else if (type === "error") {
-                    worker.removeEventListener("message", messageHandler);
+                    stopListening();
                     reject(new Error(error));
                 }
             };
 
             worker.addEventListener("message", messageHandler);
+            worker.addEventListener("error", crashHandler);
             worker.postMessage(
                 {
                     type: "transcribe",

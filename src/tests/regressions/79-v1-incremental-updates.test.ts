@@ -133,9 +133,9 @@ function selectRows(rows: unknown[], captureWhere?: (expr: unknown) => void) {
         from: vi.fn().mockReturnValue({
             where: vi.fn((expr: unknown) => {
                 captureWhere?.(expr);
-                return {
+                return Object.assign(Promise.resolve(rows), {
                     limit: vi.fn().mockResolvedValue(rows),
-                };
+                });
             }),
         }),
     };

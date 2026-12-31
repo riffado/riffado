@@ -1,10 +1,14 @@
-import { PassThrough, type Readable } from "node:stream";
+import { PassThrough, type Readable, Transform } from "node:stream";
 import { ZipArchive } from "archiver";
 import { and, eq, isNull } from "drizzle-orm";
 import { db } from "@/db";
 import { aiEnhancements, recordings, transcriptions } from "@/db/schema";
 import { decryptJsonField, decryptText } from "@/lib/encryption/fields";
 import type { StorageProvider } from "@/lib/storage/types";
+import {
+    getPreferredTranscriptSource,
+    resolvePrimaryTranscript,
+} from "@/lib/v1/serialize";
 
 export interface ArchiveResult {
     recordingCount: number;
@@ -22,7 +26,10 @@ interface ManifestRecording {
     filesize: number;
     deviceSn: string;
     audio: { included: boolean; path: string | null; reason?: string };
+    /** The primary transcript, per the user's preferred source. */
     transcript: { included: boolean; path: string | null };
+    /** Every transcript, one per source, primary first. */
+    transcripts: { source: string; path: string }[];
     summary: { included: boolean; path: string | null };
 }
 
@@ -86,9 +93,14 @@ export async function buildAndUploadExportArchive(input: {
                   .from(transcriptions)
                   .where(eq(transcriptions.userId, userId))
             : [];
-    const transcriptionMap = new Map(
-        userTranscriptions.map((t) => [t.recordingId, decryptText(t.text)]),
+    const transcriptsByRecording = Map.groupBy(
+        userTranscriptions,
+        (t) => t.recordingId,
     );
+    const preferredSource =
+        userTranscriptions.length > transcriptsByRecording.size
+            ? await getPreferredTranscriptSource(userId)
+            : "plaud";
 
     const userEnhancements =
         recordingIds.length > 0
@@ -113,13 +125,17 @@ export async function buildAndUploadExportArchive(input: {
     );
 
     const archive = new ZipArchive({ zlib: { level: 6 } });
-    const passthrough = new PassThrough();
     // Count bytes as they flow through rather than re-reading the
-    // finished archive back out of storage just to learn its size.
+    // finished archive back out of storage just to learn its size. A
+    // `data` listener would start the stream before the upload reads it
+    // and lose the archive's first bytes.
     let fileSize = 0;
-    passthrough.on("data", (chunk: Buffer) => {
-        fileSize += chunk.length;
-        onProgress?.();
+    const passthrough = new Transform({
+        transform(chunk: Buffer, _encoding, callback) {
+            fileSize += chunk.length;
+            onProgress?.();
+            callback(null, chunk);
+        },
     });
     archive.pipe(passthrough);
 
@@ -207,6 +223,7 @@ export async function buildAndUploadExportArchive(input: {
             deviceSn: recording.deviceSn,
             audio: { included: false, path: null },
             transcript: { included: false, path: null },
+            transcripts: [],
             summary: { included: false, path: null },
         };
 
@@ -288,13 +305,23 @@ export async function buildAndUploadExportArchive(input: {
             };
         }
 
-        const transcriptText = transcriptionMap.get(recording.id);
-        if (transcriptText) {
-            const transcriptPath = `${folder}/transcript.txt`;
-            archive.append(Buffer.from(transcriptText, "utf-8"), {
+        const transcripts = transcriptsByRecording.get(recording.id) ?? [];
+        const primary = resolvePrimaryTranscript(transcripts, preferredSource);
+        for (const transcript of transcripts) {
+            const text = decryptText(transcript.text);
+            if (!text) continue;
+            const isPrimary = transcript === primary;
+            const transcriptPath = `${folder}/${isPrimary ? "transcript" : `transcript-${transcript.source}`}.txt`;
+            archive.append(Buffer.from(text, "utf-8"), {
                 name: transcriptPath,
             });
-            entry.transcript = { included: true, path: transcriptPath };
+            const listed = { source: transcript.source, path: transcriptPath };
+            if (isPrimary) {
+                entry.transcript = { included: true, path: transcriptPath };
+                entry.transcripts.unshift(listed);
+            } else {
+                entry.transcripts.push(listed);
+            }
         }
 
         const enhancement = enhancementMap.get(recording.id);

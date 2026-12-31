@@ -27,6 +27,10 @@ vi.mock("@/lib/env", () => ({
     env: { LLM_REQUEST_TIMEOUT_MS: 10 * 60 * 1000 },
 }));
 
+vi.mock("@/lib/posthog-server", () => ({
+    captureServerException: vi.fn(),
+}));
+
 const { chatCompletionsCreate } = vi.hoisted(() => ({
     chatCompletionsCreate: vi.fn(),
 }));
@@ -68,6 +72,34 @@ beforeEach(() => {
     vi.clearAllMocks();
     chatCompletionsCreate.mockResolvedValue({
         choices: [{ message: { content: "Generated Title" } }],
+    });
+});
+
+it("gives GPT-6.2 Sol room to reason before generating a title", async () => {
+    mockUserSettings();
+    mockCredentials([
+        {
+            id: "creds-oai",
+            provider: "OpenAI",
+            apiKey: "enc-1",
+            baseUrl: null,
+            defaultModel: "gpt-6.2-sol",
+            isDefaultEnhancement: true,
+            createdAt: new Date("2026-01-01"),
+        },
+    ]);
+
+    const title = await generateTitleFromTranscription(
+        "user-1",
+        "The library voted to extend its Saturday hours.",
+    );
+
+    expect(title).toBe("Generated Title");
+    expect(chatCompletionsCreate).toHaveBeenCalledExactlyOnceWith({
+        model: "gpt-6.2-sol",
+        messages: expect.any(Array),
+        reasoning_effort: "low",
+        max_completion_tokens: 4146,
     });
 });
 

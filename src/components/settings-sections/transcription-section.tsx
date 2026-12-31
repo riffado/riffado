@@ -6,6 +6,7 @@ import {
     summaryProviderStateFor,
     transcriptionProviderStateFor,
 } from "@/components/recording/summary-provider";
+import { AddProviderDialog } from "@/components/settings/add-provider-dialog";
 import {
     OptionCard,
     OptionCardGroup,
@@ -115,20 +116,23 @@ interface TranscriptionSectionProps {
     providers: Provider[] | null;
     /** Receives the list re-read after the transcription default changes. */
     onProvidersChange: (providers: Provider[]) => void;
+    isHosted?: boolean;
 }
 
 /**
  * Which provider transcribes, as option cards over the shared provider
- * list, plus the transcription defaults. Providers are added and edited
- * on AI for summaries; the "Your own provider" card links there.
+ * list, plus the transcription defaults. The first provider can be added
+ * here; the full list is managed on AI for summaries.
  */
 export function TranscriptionSection({
     providers,
     onProvidersChange,
+    isHosted = false,
 }: TranscriptionSectionProps) {
     const { isLoadingSettings, isSavingSettings, setIsLoadingSettings } =
         useSettings();
     const [isSaving, setIsSaving] = useState(false);
+    const [isAddProviderOpen, setIsAddProviderOpen] = useState(false);
     const [autoTranscribe, setAutoTranscribe] = useState(false);
     const [defaultTranscriptionLanguage, setDefaultTranscriptionLanguage] =
         useState<string | null>(null);
@@ -480,8 +484,12 @@ export function TranscriptionSection({
                         title="Your own provider"
                         description="Any OpenAI-compatible service, or a model on your own server. Audio is sent to it"
                         action={
-                            <Button asChild variant="quiet" size="compact">
-                                <a href="#providers">Add a provider</a>
+                            <Button
+                                variant="quiet"
+                                size="compact"
+                                onClick={() => setIsAddProviderOpen(true)}
+                            >
+                                Add a provider
                             </Button>
                         }
                     />
@@ -714,14 +722,15 @@ export function TranscriptionSection({
                                     canTranscribe,
                                     canWriteTitles,
                                 )}
-                                <a
-                                    href="#providers"
-                                    className="font-medium text-strong underline-offset-4 hover:underline"
+                                <button
+                                    type="button"
+                                    onClick={() => setIsAddProviderOpen(true)}
+                                    className="rounded-sm font-medium text-strong underline-offset-4 outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50"
                                 >
                                     {canTranscribe
                                         ? "add a provider for summaries"
                                         : "add a provider"}
-                                </a>
+                                </button>
                             </p>
                         )}
                     </div>
@@ -808,6 +817,20 @@ export function TranscriptionSection({
                     </SettingsGroup>
                 </>
             )}
+
+            <AddProviderDialog
+                open={isAddProviderOpen}
+                onOpenChange={setIsAddProviderOpen}
+                isHosted={isHosted}
+                providers={providers ?? []}
+                onSuccess={() => {
+                    void fetchProviders()
+                        .then(onProvidersChange)
+                        .catch(() =>
+                            toast.error("Failed to refresh providers"),
+                        );
+                }}
+            />
         </div>
     );
 }

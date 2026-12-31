@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useTheme as useNextTheme } from "next-themes";
+import { useEffect, useState } from "react";
 import { SettingsGroup } from "@/components/settings/section-header";
 import { SettingsSelectTrigger } from "@/components/settings/settings-select";
 import {
@@ -15,7 +16,9 @@ import {
     SelectItem,
     SelectValue,
 } from "@/components/ui/select";
+import { useFlushOnLeave } from "@/hooks/use-flush-on-leave";
 import { useSettings } from "@/hooks/use-settings";
+import { type Theme, useSavedTheme } from "@/hooks/use-theme";
 import { toast } from "@/lib/toast";
 
 const dateTimeFormatOptions = [
@@ -59,8 +62,10 @@ export function DisplaySection() {
     const [recordingListSortOrder, setRecordingListSortOrder] =
         useState("newest");
     const [itemsPerPage, setItemsPerPage] = useState(50);
-    const [theme, setTheme] = useState("system");
-    const saveTimeoutRef = useRef<NodeJS.Timeout | undefined>(undefined);
+    const [itemsPerPageDraft, setItemsPerPageDraft] = useState<string>();
+    const [savedTheme, setSavedTheme] = useState<Theme>();
+    const { theme = "system", setTheme } = useNextTheme();
+    useSavedTheme(savedTheme);
 
     useEffect(() => {
         const fetchSettings = async () => {
@@ -73,7 +78,7 @@ export function DisplaySection() {
                         data.recordingListSortOrder ?? "newest",
                     );
                     setItemsPerPage(data.itemsPerPage ?? 50);
-                    setTheme(data.theme ?? "system");
+                    setSavedTheme(data.theme ?? "system");
                 }
             } catch (error) {
                 console.error("Failed to fetch settings:", error);
@@ -84,23 +89,12 @@ export function DisplaySection() {
         fetchSettings();
     }, [setIsLoadingSettings]);
 
-    useEffect(() => {
-        return () => {
-            if (saveTimeoutRef.current) {
-                clearTimeout(saveTimeoutRef.current);
-            }
-        };
-    }, []);
-
-    const handleDisplaySettingChange = async (
-        updates: {
-            dateTimeFormat?: string;
-            recordingListSortOrder?: string;
-            itemsPerPage?: number;
-            theme?: string;
-        },
-        debounceMs?: number,
-    ) => {
+    const handleDisplaySettingChange = async (updates: {
+        dateTimeFormat?: string;
+        recordingListSortOrder?: string;
+        itemsPerPage?: number;
+        theme?: string;
+    }) => {
         const previousValues: Record<string, unknown> = {};
         if (updates.dateTimeFormat !== undefined) {
             previousValues.dateTimeFormat = dateTimeFormat;
@@ -119,16 +113,13 @@ export function DisplaySection() {
             setTheme(updates.theme);
         }
 
-        if (saveTimeoutRef.current) {
-            clearTimeout(saveTimeoutRef.current);
-        }
-
         const performSave = async () => {
             try {
                 const response = await fetch("/api/settings/user", {
                     method: "PUT",
                     headers: { "Content-Type": "application/json" },
                     body: JSON.stringify(updates),
+                    keepalive: true,
                 });
 
                 if (!response.ok) {
@@ -156,12 +147,22 @@ export function DisplaySection() {
             }
         };
 
-        if (debounceMs) {
-            saveTimeoutRef.current = setTimeout(performSave, debounceMs);
-        } else {
-            performSave();
+        performSave();
+    };
+
+    const commitItemsPerPage = () => {
+        const value = Number(itemsPerPageDraft);
+        setItemsPerPageDraft(undefined);
+        if (
+            Number.isInteger(value) &&
+            value >= 10 &&
+            value <= 100 &&
+            value !== itemsPerPage
+        ) {
+            handleDisplaySettingChange({ itemsPerPage: value });
         }
     };
+    useFlushOnLeave(commitItemsPerPage);
 
     return (
         <SettingsGroup
@@ -258,20 +259,13 @@ export function DisplaySection() {
                                 type="number"
                                 min={10}
                                 max={100}
-                                value={itemsPerPage}
-                                onChange={(e) => {
-                                    const value = parseInt(e.target.value, 10);
-                                    if (
-                                        !Number.isNaN(value) &&
-                                        value >= 10 &&
-                                        value <= 100
-                                    ) {
-                                        setItemsPerPage(value);
-                                        handleDisplaySettingChange(
-                                            { itemsPerPage: value },
-                                            500,
-                                        );
-                                    }
+                                value={itemsPerPageDraft ?? itemsPerPage}
+                                onChange={(e) =>
+                                    setItemsPerPageDraft(e.target.value)
+                                }
+                                onBlur={commitItemsPerPage}
+                                onKeyDown={(e) => {
+                                    if (e.key === "Enter") commitItemsPerPage();
                                 }}
                                 className="squircle h-9.5 w-24 rounded-[var(--radius-control)] border-border text-right tabular-nums"
                             />
@@ -284,7 +278,6 @@ export function DisplaySection() {
                             <Select
                                 value={theme}
                                 onValueChange={(value) => {
-                                    setTheme(value);
                                     handleDisplaySettingChange({
                                         theme: value,
                                     });
