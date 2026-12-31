@@ -31,16 +31,18 @@ list of SMTP knobs and their defaults.
 
 ## When SMTP is unset
 
-When `SMTP_HOST` is unset, the email backend disables itself — calls
+When `SMTP_HOST` is unset, the email backend disables itself: calls
 into `sendEmail()` short-circuit and log a "SMTP not configured"
 warning. No silent failures, no swallowed exceptions, no half-working
-state. Users who enable email in Settings will see no errors in the
-UI, but no mail will be sent.
+state. Users who turn on **Email notifications** see no errors in the
+UI, but no mail will be sent. **Send test email** does report it, as
+"Email service is not configured".
 
 ## Verifying the configuration
 
 Once SMTP is set, any user can verify it without waiting for a real
-event: **Settings → Notifications → Email → Send test email**. That
-button calls the `/api/settings/test-email` route, which exercises
-the full nodemailer + template-render path against your configured
-SMTP server.
+event: **Settings → Preferences → Notifications**, turn on **Email
+notifications**, then click **Send test email** under the **Email
+address** field. That button calls the `/api/settings/test-email`
+route, which exercises the full nodemailer + template-render path
+against your configured SMTP server.

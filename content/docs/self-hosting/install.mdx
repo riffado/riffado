@@ -27,8 +27,21 @@ curl -fsSL https://riffado.com/v0.4.2/install.sh | bash
 ```
 
 Once the containers are healthy, open `http://localhost:3000` and create an
-account. You'll be walked through connecting your Plaud account and picking
-a transcription provider.
+account. There is no setup wizard: sign-up lands on the first-run screen,
+"Your first recording", with two cards:
+
+- **Connect your Plaud account**: **Sign in with Plaud** or **Other ways
+  to connect**. See [Connect your Plaud account](/docs/guides/connect-plaud-account).
+- **Upload audio**: choose a file or drop one on the card.
+
+A line under the cards names the transcription in use. Without a
+provider it reads "Transcribe in your browser for free, or add a
+provider", linking to **Settings → Transcription**. To transcribe on
+the server, add a provider under **Settings → AI for summaries →
+Providers** (see [AI providers](/docs/guides/ai-providers)). Storage is
+set by environment variables, not in the app (see
+[S3-compatible storage](/docs/self-hosting/storage-s3)). Sync options
+appear under **Settings → Recorders** once Plaud is connected.
 
 ## Next
 

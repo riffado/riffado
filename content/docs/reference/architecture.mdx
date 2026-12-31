@@ -64,8 +64,9 @@ in `src/lib/storage/factory.ts`.
 
 Feature code never branches on storage type. The factory does that
 once; everywhere else gets a `StorageProvider`. Adding a new adapter
-is a five-step edit; see the README "Extension Points" section for the
-exact checklist.
+is a small edit; see "Adding a storage adapter" in
+[AGENTS.md](https://github.com/riffado/riffado/blob/main/AGENTS.md) for
+the exact checklist.
 
 ## Pluggable AI
 
@@ -74,7 +75,7 @@ OpenAI SDK is configured with a per-user `baseURL` and the same SDK
 calls work against OpenAI, Groq, OpenRouter, Ollama, LM Studio, and
 anything else that speaks the OpenAI wire protocol.
 
-Two transcription "styles" coexist:
+Four transcription "styles" coexist:
 
 - **Whisper-style** — `POST /v1/audio/transcriptions` with multipart
   audio. The classic OpenAI surface.
@@ -82,6 +83,10 @@ Two transcription "styles" coexist:
   content part. Used by providers that expose audio-input LLMs
   instead of a dedicated transcription endpoint (today: OpenRouter
   routing Gemini, GPT-audio, Voxtral).
+- **Gemini-style**: Google's native `generateContent` API with inline
+  audio. Used by Google Gemini.
+- **ElevenLabs-style**: `POST /v1/speech-to-text` with multipart audio.
+  Used by ElevenLabs Scribe.
 
 A `transcriptionStyle` field on each provider preset
 (`src/lib/ai/provider-presets.ts`) tells the worker which surface to
@@ -93,15 +98,17 @@ feature code.
 ## Transcription
 
 Transcription happens server-side via whichever OpenAI-compatible
-provider the user configured. Per-recording choice of provider and
-model, changeable from the workstation panel. See
+provider the user configured, or in the browser via Transformers.js.
+The server provider is an account-wide choice under Settings →
+Transcription; a recording's action menu offers Transcribe (or
+Re-transcribe) with that provider and Transcribe in browser. See
 [AI providers](../guides/ai-providers).
 
 ## Routes
 
 - `src/app/(app)/` — authenticated routes (dashboard, recordings,
-  settings, workstation).
-- `src/app/(auth)/` — login, register, OTP screens.
+  settings).
+- `src/app/(auth)/` — login, register, password reset screens.
 - `src/app/(docs)/` — this docs site.
 - `src/app/api/` — internal routes (session-authenticated).
 - `src/app/api/v1/` — public, key-authenticated, stable read surface.
@@ -110,10 +117,12 @@ model, changeable from the workstation panel. See
 ## Multi-process safety
 
 Background workers are safe to run with multiple Riffado processes
-against the same database. The sync worker, transcription worker, and
-webhook worker all claim work at the database level with
-`SELECT … FOR UPDATE SKIP LOCKED` rather than relying on an in-memory
-`running` flag. The in-memory flags are advisory only. The default
+against the same database. The export worker claims jobs with
+`SELECT … FOR UPDATE SKIP LOCKED`, and the webhook worker claims each
+delivery with a conditional update that expires if the process dies. The
+sync worker takes no lock: two processes may sync the same account, but a
+unique key on the user and Plaud file id prevents duplicate recordings.
+The in-memory `running` flags are advisory only. The default
 Docker Compose deployment runs a single app container against one
 Postgres, but the code doesn't depend on that.
 
