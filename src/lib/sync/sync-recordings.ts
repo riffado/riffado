@@ -27,8 +27,9 @@ import {
     selectContentItems,
 } from "@/lib/plaud/content";
 import {
-    type MarkPlaudConnectionInvalidatedInput,
+    clearPlaudConnectionInvalidated,
     markPlaudConnectionInvalidated,
+    type PlaudConnectionTokenTarget,
 } from "@/lib/plaud/persist-connection";
 import {
     captureServerEvent,
@@ -828,7 +829,7 @@ async function runSyncRecordingsForUser(userId: string): Promise<SyncResult> {
         errors: [],
         pendingTranscriptionIds: [],
     };
-    let invalidationTarget: MarkPlaudConnectionInvalidatedInput | null = null;
+    let invalidationTarget: PlaudConnectionTokenTarget | null = null;
 
     try {
         const [connection] = await db
@@ -889,7 +890,7 @@ async function runSyncRecordingsForUser(userId: string): Promise<SyncResult> {
             barkPushUrl: settings?.barkPushUrl || null,
         };
 
-        const target: MarkPlaudConnectionInvalidatedInput = {
+        const target: PlaudConnectionTokenTarget = {
             userId,
             connectionId: connection.id,
             bearerToken: connection.bearerToken,
@@ -1011,9 +1012,6 @@ async function runSyncRecordingsForUser(userId: string): Promise<SyncResult> {
             .update(plaudConnections)
             .set({
                 lastSync: new Date(),
-                // A successful sync proves the token works again, so clear any
-                // prior invalidation (self-heals transient 401s).
-                invalidatedAt: null,
                 ...(workspaceIdChanged
                     ? { workspaceId: resolvedWorkspaceId }
                     : {}),
@@ -1024,6 +1022,9 @@ async function runSyncRecordingsForUser(userId: string): Promise<SyncResult> {
                     eq(plaudConnections.userId, userId),
                 ),
             );
+        // A successful sync proves the token works again, so clear any
+        // prior invalidation (self-heals transient 401s).
+        await clearPlaudConnectionInvalidated(target);
 
         if (
             context.emailNotifications &&
