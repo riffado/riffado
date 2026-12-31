@@ -10,6 +10,7 @@ import { encrypt } from "@/lib/encryption";
 import { env } from "@/lib/env";
 import { AppError, apiHandler, ErrorCode } from "@/lib/errors";
 import { validateElevenLabsBaseUrl } from "@/lib/transcription/elevenlabs-transcribe";
+import { validateMiniMaxBaseUrl } from "@/lib/transcription/minimax-transcribe";
 
 type IdContext = { params: Promise<{ id: string }> };
 
@@ -70,6 +71,19 @@ export const PUT = apiHandler<IdContext>(async (request, context) => {
             throw new AppError(
                 ErrorCode.INVALID_INPUT,
                 elevenLabsBaseUrlCheck.message,
+                400,
+                { field: "baseUrl" },
+            );
+        }
+    }
+    if (existing.provider === "MiniMax") {
+        const miniMaxBaseUrlCheck = validateMiniMaxBaseUrl(baseUrl, {
+            isHosted: env.IS_HOSTED,
+        });
+        if (!miniMaxBaseUrlCheck.ok) {
+            throw new AppError(
+                ErrorCode.INVALID_INPUT,
+                miniMaxBaseUrlCheck.message,
                 400,
                 { field: "baseUrl" },
             );
