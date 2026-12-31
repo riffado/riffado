@@ -1,3 +1,4 @@
+import { AppError, ErrorCode } from "@/lib/errors";
 import type {
     PlaudContentItem,
     PlaudFileDetailResponse,
@@ -25,6 +26,50 @@ export function isPlaudV4MigratedResponse(body: unknown): boolean {
     const { status, msg } = body as { status?: unknown; msg?: unknown };
     if (status === PLAUD_V4_MIGRATED_STATUS) return true;
     return typeof msg === "string" && /migrated to 4\.0/i.test(msg);
+}
+
+/**
+ * True for the `{ "status": -1800907, "msg": "Please re-align version" }`
+ * envelope a `/file-app/v4/...` endpoint returns when the token was issued
+ * for the pre-4.0 API (email-code and legacy tokens, see issue #373).
+ */
+export function isPlaudV4RealignResponse(body: unknown): boolean {
+    if (!body || typeof body !== "object") return false;
+    const { status, msg } = body as { status?: unknown; msg?: unknown };
+    if (status === PLAUD_V4_MIGRATED_STATUS) return true;
+    return typeof msg === "string" && /re-?align version/i.test(msg);
+}
+
+const V4_REALIGN_REASON = "plaud_v4_realign";
+
+/** Sync error shown when Plaud 4.0 refuses the stored token ("Please re-align version"). */
+export const PLAUD_V4_REALIGN_MESSAGE =
+    "This Plaud connection can't read your Plaud 4.0 recordings. Reconnect with Sign in with Plaud (Riffado Connector) to sync them.";
+
+/** The `PLAUD_API_ERROR` thrown for a "Please re-align version" envelope. */
+export function plaudV4RealignError(body: {
+    status?: unknown;
+    msg?: unknown;
+}): AppError {
+    return new AppError(
+        ErrorCode.PLAUD_API_ERROR,
+        PLAUD_V4_REALIGN_MESSAGE,
+        400,
+        {
+            plaudStatus: body.status,
+            plaudMessage: body.msg,
+            reason: V4_REALIGN_REASON,
+        },
+    );
+}
+
+/**
+ * True when `err` is Plaud 4.0 refusing the stored token with "Please
+ * re-align version". The token still works for the legacy API, so this is
+ * not a token rejection: the user reconnects through Sign in with Plaud.
+ */
+export function isPlaudV4RealignError(err: unknown): boolean {
+    return err instanceof AppError && err.details?.reason === V4_REALIGN_REASON;
 }
 
 /**

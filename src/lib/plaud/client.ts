@@ -20,10 +20,13 @@ import { DEFAULT_SERVER_KEY, PLAUD_SERVERS, PLAUD_USER_AGENT } from "./servers";
 import {
     applyPlaudV4Detail,
     isPlaudV4MigratedResponse,
+    isPlaudV4RealignError,
+    isPlaudV4RealignResponse,
     mapPlaudV4Item,
     PLAUD_V4_VERSION_CONFLICT_STATUS,
     plaudV4AudioCandidates,
     plaudV4DetailToLegacy,
+    plaudV4RealignError,
     recordingIdToPlaudV4FileId,
     sortPlaudRecordings,
 } from "./v4";
@@ -121,6 +124,7 @@ export class PlaudClient {
     private mintRefreshError?: unknown;
     private v4Mode = false;
     private v4ListCache?: PlaudRecording[];
+    private v4Probe?: Promise<boolean>;
     private readonly v4DetailCache = new Map<
         string,
         NonNullable<PlaudV4FileDetailResponse["data"]>
@@ -443,8 +447,16 @@ export class PlaudClient {
             const body = await this.request<PlaudRecordingsResponse>(
                 `/file/simple/web?${params.toString()}`,
             );
-            if (Array.isArray(body?.data_file_list)) return body;
-            if (!isPlaudV4MigratedResponse(body)) {
+            if (Array.isArray(body?.data_file_list)) {
+                if (
+                    skip !== 0 ||
+                    isTrash !== 0 ||
+                    body.data_file_list.length > 0 ||
+                    !(await this.probeRecordingsV4())
+                ) {
+                    return body;
+                }
+            } else if (!isPlaudV4MigratedResponse(body)) {
                 throw new AppError(
                     ErrorCode.PLAUD_API_ERROR,
                     body?.msg ||
@@ -477,6 +489,21 @@ export class PlaudClient {
         };
     }
 
+    private probeRecordingsV4(): Promise<boolean> {
+        this.v4Probe ??= this.listAllRecordingsV4().then(
+            (all) => all.length > 0,
+            (err: unknown) => {
+                if (isPlaudV4RealignError(err)) throw err;
+                console.warn(
+                    "[plaud] Plaud 4.0 recordings probe failed, keeping the empty legacy list:",
+                    err instanceof Error ? err.message : err,
+                );
+                return false;
+            },
+        );
+        return this.v4Probe;
+    }
+
     private async listAllRecordingsV4(): Promise<PlaudRecording[]> {
         if (this.v4ListCache) return this.v4ListCache;
 
@@ -493,6 +520,9 @@ export class PlaudClient {
             const body = await this.request<PlaudV4RecordingsResponse>(
                 `/file-app/v4/recordings/all?${params.toString()}`,
             );
+            if (isPlaudV4RealignResponse(body)) {
+                throw plaudV4RealignError(body);
+            }
             if (body?.status !== 0 || !Array.isArray(body.data?.items)) {
                 throw new AppError(
                     ErrorCode.PLAUD_API_ERROR,
