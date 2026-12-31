@@ -8,8 +8,9 @@ different jobs. Both live under **Settings → Export & backup →
 Download**:
 
 - **Full backup** (`/api/backup`): a zip with every recording's
-  audio, transcript and summary, plus a `manifest.json`. Built for
-  full disaster recovery and migration off the instance.
+  audio, transcripts and summary, plus a `manifest.json`. Built for
+  leaving with all your data. Riffado can't import it again (see
+  [Restore](#restore)).
 - **Export text** (`/api/export`): every recording's transcript
   flattened into one human-readable file (`txt`, `srt`, `vtt`) or a
   `json` dump. Built for handing transcripts to other tools, not for
@@ -30,7 +31,8 @@ with the download link when it's ready, if the instance can send email
 - Within 24 hours of a finished backup, a new request returns that
   backup instead of building another one.
 - A finished backup stays downloadable for 7 days, then expires and
-  is deleted from storage. Create a new one to download it again.
+  is deleted from storage. A newer backup with all your audio replaces
+  it sooner. Create a new one to download it again.
 
 The zip holds one folder per recording, named after its start time
 and id, plus a manifest at the root:
@@ -40,8 +42,15 @@ manifest.json
 2026-05-13T12-00-00-000Z_<recordingId>/
   audio.mp3
   transcript.txt
+  transcript-riffado.txt
   summary.json
 ```
+
+A recording can have more than one transcript: one imported from Plaud
+and one from your own provider. The archive contains all of them.
+`transcript.txt` is the primary one, following **Settings →
+Transcription → Primary transcript**. Any other is named after its
+source, `transcript-plaud.txt` or `transcript-riffado.txt`.
 
 `manifest.json` lists every recording and which of its files made it
 into the archive:
@@ -63,11 +72,18 @@ into the archive:
       "deviceSn": "...",
       "audio": { "included": true, "path": "<folder>/audio.mp3" },
       "transcript": { "included": true, "path": "<folder>/transcript.txt" },
+      "transcripts": [
+        { "source": "plaud", "path": "<folder>/transcript.txt" },
+        { "source": "riffado", "path": "<folder>/transcript-riffado.txt" }
+      ],
       "summary": { "included": true, "path": "<folder>/summary.json" }
     }
   ]
 }
 ```
+
+`transcripts` lists every transcript, the primary one first, and
+`transcript` points to the primary one.
 
 A recording whose audio can't be read (missing from storage, storage
 unreachable, stream interrupted) doesn't fail the backup. Its `audio`
@@ -97,17 +113,19 @@ the storage backend itself:
   or a lifecycle copy job on the bucket itself.
 
 The path layout inside the bucket / directory is
-`{userId}/{filename}.mp3`, with `(2)`, `(3)`,&nbsp;… suffixes appended
-on collisions.
+`{userId}/{filename}.{ext}`, with `(2)`, `(3)`,&nbsp;… suffixes appended
+on collisions. The extension follows the audio format, for example
+`mp3`, `wav` or `m4a`.
 
 ## Bulk transcript export
 
 `GET /api/export?format=<fmt>` flattens every one of your recordings
-into a single file:
+into a single file. When a recording has more than one transcript, it
+uses the primary one:
 
 | Format | Content                                                  |
 | ------ | -------------------------------------------------------- |
-| `json` | One JSON document with every recording + transcript      |
+| `json` | One JSON document: recordings, transcripts and summaries |
 | `txt`  | Plaintext, one block per recording (filename, time, text)|
 | `srt`  | SubRip subtitles, all recordings concatenated            |
 | `vtt`  | WebVTT subtitles, all recordings concatenated            |

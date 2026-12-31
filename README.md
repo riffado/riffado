@@ -29,7 +29,7 @@ Riffado is an open-source companion app for AI voice recorders. It syncs your re
 - Local filesystem or S3-compatible storage (AWS S3, Cloudflare R2, MinIO, Backblaze B2, DigitalOcean Spaces, Wasabi).
 - AES-256-GCM encryption at rest for tokens, API keys, transcripts, and summaries.
 - Auto-sync on a schedule, with browser and email notifications.
-- Full export and backup — JSON, TXT, SRT, VTT, plus one-archive backup/restore.
+- Full export and backup: JSON, TXT, SRT and VTT, plus everything in one zip.
 - Automation API with signed webhooks for integrations.
 - Zero-config Docker Compose deploy.
 

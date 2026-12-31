@@ -25,9 +25,11 @@ credentials never pass through it. See
 **Settings → Server & storage** shows which backend is active: on a
 self-host instance the storage usage card reads "Local disk, set in the
 server's environment variables" or "S3, set in the server's
-environment variables". The same page has the per-user **Clean-up**
-settings (**Delete old recordings**, and **Keep recordings for** once
-that is on).
+environment variables".
+
+The **Clean-up** settings on the same page (**Delete old recordings** and
+**Keep recordings for**) are saved but have no effect: Riffado doesn't
+delete old recordings. To free up space, delete recordings yourself.
 
 ## Provider settings
 
@@ -122,6 +124,6 @@ tool. The supported flow today:
 4. Start the stack again (`docker compose up -d`).
 
 Recording rows store the storage key directly; the layout is the same
-across backends (`{userId}/{filename}.mp3`, with `(2)`, `(3)`,&nbsp;…
+across backends (`{userId}/{filename}.{ext}`, with `(2)`, `(3)`,&nbsp;…
 suffixes on collisions), so a straight mirror of the local audio
 directory into the bucket is enough.

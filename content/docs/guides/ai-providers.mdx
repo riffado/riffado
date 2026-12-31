@@ -173,9 +173,10 @@ with a submenu of summary styles for that recording.
 
 **Settings → AI for summaries → Summaries → Summarize after
 transcription** turns the summary pipeline into a one-shot flow. When
-the toggle is on, every **successful transcription** also generates a
-summary immediately afterward, including manual transcribes,
-auto-transcribes after sync, and re-transcribes. The toggle is
+the toggle is on, every **successful transcription** by your
+transcription provider also generates a summary immediately afterward,
+including manual transcribes, auto-transcribes after sync, and
+re-transcribes. **Transcribe in browser** doesn't. The toggle is
 independent from **Transcribe new recordings automatically** on the
 Transcription page (shown once a transcription provider exists); each
 governs its own trigger.
@@ -240,10 +241,11 @@ recordings or an upgrade to a premium model can add up. Two safeguards:
 When a recording is **re-transcribed**, the previous summary is now
 based on the old transcript text. To prevent a fresh transcript from
 appearing alongside a stale summary, Riffado deletes the existing
-summary row in the same transaction that overwrites the user's own
-('riffado'-sourced) transcript. If auto-summary is on, a fresh summary
-is generated immediately. If it's off, the recording shows no summary
-until you choose **Summarize** manually.
+summary right after it overwrites the user's own ('riffado'-sourced)
+transcript. If auto-summary is on, a fresh summary is generated
+immediately. If it's off, the recording shows no summary until you
+choose **Summarize** manually. **Transcribe in browser** is the
+exception: it keeps the old summary.
 
 ### Failure semantics
 

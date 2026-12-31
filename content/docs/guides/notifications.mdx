@@ -10,9 +10,9 @@ is independent; you can enable any combination.
 
 All three live under **Settings → Preferences → Notifications**.
 
-Notifications never block the sync loop. Each backend uses a hard
-timeout (three seconds for Bark, similar for email) and failures are
-logged, not retried into a queue.
+A notification that fails never undoes a sync: failures are logged, not
+retried. Bark has a hard timeout of three seconds. Email has none of its
+own, so an SMTP server that doesn't answer can hold up the end of a sync.
 
 ## Bark (iOS push)
 
@@ -25,10 +25,8 @@ Turn it on, and a **Bark push URL** field appears below it. Paste the
 full push URL Bark gave you (looks like `https://api.day.app/<your-key>`).
 The URL is stored per-user.
 
-Riffado sends notifications with `level: "timeSensitive"` so they
-break through Focus modes on iOS. Failure is silent in the sense that
-sync continues; check the server logs if you expected a notification
-that didn't arrive.
+Failure is silent in the sense that sync continues; check the server
+logs if you expected a notification that didn't arrive.
 
 ## Browser notifications
 
