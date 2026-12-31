@@ -15,6 +15,10 @@ import {
     normalizeRecordingTitle,
 } from "@/lib/recordings/filename";
 import { createUserStorageProvider } from "@/lib/storage/factory";
+import {
+    getPreferredTranscriptSource,
+    resolvePrimaryTranscript,
+} from "@/lib/v1/serialize";
 import { emitEvent } from "@/lib/webhooks/emit";
 import { createRedactedWebhookPayload } from "@/lib/webhooks/payload";
 
@@ -49,16 +53,18 @@ export const GET = apiHandler<IdContext>(async (request, context) => {
     // even though the parent recording lookup already filtered. If a row
     // ever ends up with mismatched (recordingId, userId) due to a bug or
     // a partially-failed delete, this prevents cross-tenant reads.
-    const [transcription] = await db
-        .select()
-        .from(transcriptions)
-        .where(
-            and(
-                eq(transcriptions.recordingId, id),
-                eq(transcriptions.userId, session.user.id),
+    const transcription = resolvePrimaryTranscript(
+        await db
+            .select()
+            .from(transcriptions)
+            .where(
+                and(
+                    eq(transcriptions.recordingId, id),
+                    eq(transcriptions.userId, session.user.id),
+                ),
             ),
-        )
-        .limit(1);
+        await getPreferredTranscriptSource(session.user.id),
+    );
 
     // Decrypt content fields before returning to the client. The DB
     // holds ciphertext (or, during the deploy → backfill window, legacy

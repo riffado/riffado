@@ -23,6 +23,8 @@ import type {
 } from "./types";
 
 const MULTIPART_PART_SIZE_BYTES = 32 * 1024 * 1024;
+const SMALL_PART_SIZE_BYTES = 8 * 1024 * 1024;
+const MULTIPART_MAX_PARTS = 10_000;
 const MULTIPART_QUEUE_SIZE = 2;
 const UPLOAD_PROGRESS_CHUNK_BYTES = 64 * 1024;
 
@@ -175,7 +177,10 @@ export class S3Storage implements StorageProvider {
         contentType: string,
         options: UploadStreamOptions = {},
     ): Promise<string> {
-        const { onProgress } = options;
+        const { onProgress, contentLength } = options;
+        const fitsSmallParts =
+            contentLength !== undefined &&
+            contentLength <= SMALL_PART_SIZE_BYTES * MULTIPART_MAX_PARTS;
         if (onProgress) this.uploadProgressListeners.set(key, onProgress);
         try {
             // lib-storage's Upload handles multipart automatically once the
@@ -184,7 +189,9 @@ export class S3Storage implements StorageProvider {
             // thing in server memory.
             const upload = new Upload({
                 client: this.client,
-                partSize: MULTIPART_PART_SIZE_BYTES,
+                partSize: fitsSmallParts
+                    ? SMALL_PART_SIZE_BYTES
+                    : MULTIPART_PART_SIZE_BYTES,
                 queueSize: MULTIPART_QUEUE_SIZE,
                 params: {
                     Bucket: this.bucket,

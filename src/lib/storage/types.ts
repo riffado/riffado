@@ -15,6 +15,8 @@ export interface DirectDownloadUrlOptions {
 
 /** Options for a streaming upload. */
 export interface UploadStreamOptions {
+    /** Size of the stream in bytes, when known. Lets S3 buffer smaller parts. */
+    contentLength?: number;
     /** Called whenever the backend makes forward progress sending bytes, including while a buffered part is in flight. */
     onProgress?: () => void;
 }
