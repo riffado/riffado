@@ -51,7 +51,7 @@ function stripControlChars(value: string): string {
     let out = "";
     for (const char of value) {
         const code = char.charCodeAt(0);
-        if (code < 32 || code === 127) continue;
+        if (code < 32 || (code >= 127 && code <= 159)) continue;
         out += char;
     }
     return out;
@@ -66,10 +66,27 @@ function escapeWindowsReservedBasename(name: string): string {
 }
 
 /**
- * Strip C0 controls and trim. Empty string means the caller should reject.
+ * Strip C0/C1 controls and DEL, then trim. Empty string means the caller
+ * should reject.
  */
 export function normalizeRecordingTitle(value: string): string {
     return stripControlChars(value).trim();
+}
+
+/**
+ * Single-line title from model output: first line only, C0/C1/DEL stripped,
+ * whitespace collapsed, capped at `maxLength` code points (never splitting
+ * a surrogate pair). Empty string means nothing usable remains.
+ */
+export function sanitizeGeneratedTitle(
+    raw: string,
+    maxLength: number = MAX_RECORDING_TITLE_LENGTH,
+): string {
+    const firstLine = raw.trim().split(/[\r\n]/, 1)[0] ?? "";
+    const cleaned = normalizeRecordingTitle(
+        firstLine.replace(/\s/g, " "),
+    ).replace(/\s+/g, " ");
+    return Array.from(cleaned).slice(0, maxLength).join("").trim();
 }
 
 export function audioExtension(storagePath: string): string {

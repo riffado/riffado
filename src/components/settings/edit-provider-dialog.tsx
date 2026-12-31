@@ -26,6 +26,7 @@ import {
     findPreset,
     isLocalPreset,
     supportsEnhancement,
+    supportsTranscription,
 } from "@/lib/ai/provider-presets";
 import { getApiErrorMessage, parseApiError } from "@/lib/api-errors";
 import { toast } from "@/lib/toast";
@@ -141,7 +142,8 @@ export function EditProviderDialog({
                     body: JSON.stringify({
                         baseUrl: baseUrl.trim() || null,
                         defaultModel: model.trim() || null,
-                        isDefaultTranscription: useTranscription,
+                        isDefaultTranscription:
+                            useTranscription && supportsTranscription(name),
                         isDefaultEnhancement:
                             useSummaries && supportsEnhancement(name),
                         ...(replacingKey && apiKey.trim()
@@ -326,7 +328,9 @@ export function EditProviderDialog({
 
                     <WhatGetsSentNote
                         providerName={name}
-                        transcription={useTranscription}
+                        transcription={
+                            useTranscription && supportsTranscription(name)
+                        }
                         summaries={useSummaries && supportsEnhancement(name)}
                     />
 

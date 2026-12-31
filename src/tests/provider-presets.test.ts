@@ -7,6 +7,7 @@ import {
     LOCAL_PRESET_NAMES,
     PROVIDER_PRESETS,
     supportsEnhancement,
+    supportsTranscription,
 } from "@/lib/ai/provider-presets";
 
 describe("provider-presets", () => {
@@ -112,6 +113,24 @@ describe("provider-presets", () => {
 
         it("is true for an unknown/custom provider name", () => {
             expect(supportsEnhancement("Nope")).toBe(true);
+        });
+    });
+
+    describe("Anthropic", () => {
+        it("writes summaries and titles but does not transcribe", () => {
+            const preset = findPreset("Anthropic");
+            expect(preset?.baseUrl).toBe("https://api.anthropic.com/v1");
+            expect(preset?.defaultModel).toBe("claude-haiku-5-5");
+            expect(supportsEnhancement("Anthropic")).toBe(true);
+            expect(supportsTranscription("Anthropic")).toBe(false);
+        });
+
+        it("every other preset and unknown names transcribe", () => {
+            for (const preset of PROVIDER_PRESETS) {
+                if (preset.name === "Anthropic") continue;
+                expect(supportsTranscription(preset.name)).toBe(true);
+            }
+            expect(supportsTranscription("Nope")).toBe(true);
         });
     });
 });

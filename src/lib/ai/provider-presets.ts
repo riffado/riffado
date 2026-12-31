@@ -15,6 +15,11 @@ export interface ProviderPreset {
      * to `false`.
      */
     supportsEnhancement?: boolean;
+    /**
+     * Whether this provider can transcribe audio. Defaults to `true` when
+     * omitted; chat-only providers (e.g. Anthropic) set this to `false`.
+     */
+    supportsTranscription?: boolean;
 }
 
 export const PROVIDER_PRESETS: readonly ProviderPreset[] = [
@@ -99,6 +104,14 @@ export const PROVIDER_PRESETS: readonly ProviderPreset[] = [
         supportsEnhancement: false,
     },
     {
+        name: "Anthropic",
+        baseUrl: "https://api.anthropic.com/v1",
+        placeholder: "sk-ant-...",
+        defaultModel: "claude-haiku-5-5",
+        transcriptionStyle: "chat",
+        supportsTranscription: false,
+    },
+    {
         name: "Custom",
         baseUrl: "",
         placeholder: "Your API key",
@@ -141,4 +154,12 @@ export function getTranscriptionStyle(
  */
 export function supportsEnhancement(providerName: string): boolean {
     return findPreset(providerName)?.supportsEnhancement ?? true;
+}
+
+/**
+ * Whether a provider can transcribe audio. Unknown/custom provider names
+ * default to `true`.
+ */
+export function supportsTranscription(providerName: string): boolean {
+    return findPreset(providerName)?.supportsTranscription ?? true;
 }

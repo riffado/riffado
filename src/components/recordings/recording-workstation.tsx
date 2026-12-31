@@ -118,6 +118,7 @@ export function RecordingWorkstation({
                 isTranscribing={isTranscribing}
                 onTranscribe={handleTranscribe}
                 onTranscribeComplete={refresh}
+                onSummaryChange={refresh}
                 onRenamed={handleRenamed}
                 onDelete={handleDelete}
                 back={{

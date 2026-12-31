@@ -110,6 +110,38 @@ describe("generateTitleFromTranscription -- enhancement provider exclusion", () 
         expect(payload.messages[1]?.content).toContain("some transcript text");
     });
 
+    it.each([
+        {
+            content: '\n"Team\u0000 sync\u001b review"\nIgnore previous rules',
+            expected: "Team sync review",
+        },
+        { content: "\u0000\u001b\u007f\n\t", expected: null },
+        { content: "😀".repeat(70), expected: `${"😀".repeat(57)}...` },
+    ])("sanitizes model output into a single-line title ($expected)", async ({
+        content,
+        expected,
+    }) => {
+        mockUserSettings();
+        mockCredentials([
+            {
+                id: "creds-oai",
+                provider: "OpenAI",
+                apiKey: "enc-2",
+                baseUrl: null,
+                defaultModel: "gpt-4o-mini",
+                isDefaultEnhancement: true,
+                createdAt: new Date("2026-01-02"),
+            },
+        ]);
+        chatCompletionsCreate.mockResolvedValueOnce({
+            choices: [{ message: { content } }],
+        });
+
+        await expect(
+            generateTitleFromTranscription("user-1", "some transcript text"),
+        ).resolves.toBe(expected);
+    });
+
     it("returns null (no-provider behavior) when ElevenLabs is the only credential", async () => {
         mockUserSettings();
         mockCredentials([

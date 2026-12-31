@@ -3,7 +3,10 @@ import type {
     TranscriptionProviderState,
 } from "@/components/recording/types";
 import type { Provider } from "@/components/settings-sections/providers-section";
-import { supportsEnhancement } from "@/lib/ai/provider-presets";
+import {
+    supportsEnhancement,
+    supportsTranscription,
+} from "@/lib/ai/provider-presets";
 
 /**
  * Whether any provider can write summaries. Mynah (managed) is
@@ -20,7 +23,7 @@ export function summaryProviderStateFor(
 
 /**
  * Whether server transcription has a provider: any of the user's own
- * providers, or Mynah when the current plan can use it. The list only
+ * providers that can transcribe, or Mynah when the current plan can use it. The list only
  * contains Mynah when the instance offers it (hosted), so self-host
  * without a provider reads `missing`.
  */
@@ -28,7 +31,9 @@ export function transcriptionProviderStateFor(
     providers: Provider[] | null,
 ): TranscriptionProviderState {
     if (providers === null) return "unknown";
-    return providers.some((p) => !p.managed || p.available !== false)
+    return providers.some((p) =>
+        p.managed ? p.available !== false : supportsTranscription(p.provider),
+    )
         ? "ready"
         : "missing";
 }

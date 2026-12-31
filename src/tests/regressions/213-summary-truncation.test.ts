@@ -64,6 +64,10 @@ vi.mock("@/lib/encryption/fields", () => ({
     encryptJsonField: <T>(v: T) => v,
 }));
 
+vi.mock("@/lib/ai/apply-generated-title", () => ({
+    applyGeneratedTitle: vi.fn().mockResolvedValue(null),
+}));
+
 vi.mock("@/lib/auth-server", () => ({
     requireApiSession: vi.fn(async () => ({ user: { id: "user-1" } })),
 }));
